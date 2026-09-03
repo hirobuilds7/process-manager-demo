@@ -1,0 +1,24 @@
+{
+	// 工程管理デモ（Next 16 / App Router）の Cloudflare Workers 設定
+	// 正本: memory/project-cloudflare.md（段階②）／設計書 2026-09-03_cloudflare-stage2.md
+	// 公開は deploy-cf.ps1 経由のみ＝OpenNext の成果物 .open-next/ だけを配る。
+	// ★リポ直下を assets.directory にするのは禁止（src・node_modules・.next が同居しとる）。
+	"$schema": "./node_modules/wrangler/config-schema.json",
+	"name": "process-manager-demo",
+	"main": ".open-next/worker.js",
+	"compatibility_date": "2026-09-03",
+	// nodejs_compat＝OpenNext の必須。global_fetch_strictly_public＝OpenNext 公式が
+	// 既存Nextアプリ向けに指定しとるフラグ（自分の公開ホスト宛 fetch を内部ループさせず外に出す）。
+	"compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+	"assets": {
+		"directory": ".open-next/assets",
+		"binding": "ASSETS"
+	},
+	// 🔴 バージョンごとの Preview URL を出さん（2026-08-25 段階②の方針）
+	//   既定は有効＝<hash>-<name>.workers.dev が生えて、本番と同じ中身が別URLで検索に拾われうる。
+	//   ★このデモは noindex を付けん本物の営業面やから、増える口は先に閉じる。
+	"preview_urls": false,
+	"observability": {
+		"enabled": true
+	}
+}
