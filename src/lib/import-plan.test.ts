@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { decodeCsv, parseCsv } from './csv';
 import { EXCEL_SJIS } from './excel-sjis.fixture';
-import { checkColumns, checkRows, failedText, planImport, type Registered } from './import-plan';
+import { checkColumns, checkRows, failedText, isReady, planImport, type Registered } from './import-plan';
 import { CLIENTS, JOBS, PROCESSES } from './sample-data';
 
 const HEAD = '案件名,客先,数量,納期,工程名,順,機械,作業者,予定時間,予定日';
@@ -83,9 +83,31 @@ describe('予定日だけ動かした行', () => {
     expect(rows.map((r) => [r.skip, r.notes, r.again])).toEqual([['registered', [], null], [null, [], '登録済みの同じ工程（予定日 2026/12/25）とは別に足します']]);
     expect(planImport(rows, after, 2).processes).toHaveLength(1);
   });
+  it('同じ CSV の中で予定日だけ違う行にも、先に在る行と予定日を出す', () => {
+    const third = moved.replace('2026-12-28', '2026-12-29');
+    const rows = check(`${HEAD}\n${A2}\n${moved}\n${third}`);
+    expect(rows.map((r) => r.again?.replace(/とは別に足します$/, '') ?? null)).toEqual([
+      null,
+      '2行目の同じ工程（予定日 2026/12/25）',
+      '2行目・3行目の同じ工程（予定日 2026/12/25・2026/12/28）',
+    ]);
+    expect(rows.every(isReady)).toBe(true);
+  });
+  it('誤りの行と飛ばす行は、先に在る行に数えない', () => {
+    expect(check(`${HEAD}\n${A2.replace('旋盤B', '無い機械').replace('旋盤A', '無い機械')}\n${moved}`).map((r) => r.again)).toEqual([null, null]);
+    expect(check(`${HEAD}\n${A2}\n${A2}\n${moved}`)[2].again).toMatch(/^2行目の同じ工程/);
+  });
   it('予定日が同じ行・順の違う行・まだ登録に無い案件では、出さない', () => {
     expect(check(`${HEAD}\n${A1}\n${A2}\n${moved.replace('旋盤,2,', '旋盤,3,')}\n${B1}`, after).map((r) => r.again)).toEqual([null, null, null, null]);
-    expect(check(`${HEAD}\n${A2}\n${moved}`).map((r) => r.again)).toEqual([null, null]);
+    expect(check(`${HEAD}\n${A2}\n${moved.replace('旋盤,2,', '旋盤,3,')}`).map((r) => r.again)).toEqual([null, null]);
+  });
+});
+
+describe('数の上限', () => {
+  it('越えた数は、上限を訳に出して入れない', () => {
+    const [row] = check(A2.replace(',10,', ',"10,000,000",').replace(',2,', ',1000,').replace(',60,', ',10000,'));
+    expect(row.errors).toEqual(['数量「10,000,000」は大きすぎます（9,999,999 まで）', '工程順「1000」は大きすぎます（999 まで）', '予定時間「10000」は大きすぎます（9,999 まで）']);
+    expect(check(A2.replace(',10,', ',9999999,').replace(',2,', ',999,').replace(',60,', ',9999,'))[0].errors).toEqual([]);
   });
 });
 

@@ -1,5 +1,6 @@
 'use client';
-import { useEffect, useState, use } from 'react';
+import { useEffect, useRef, useState, use } from 'react';
+import ConfirmPanel from '@/components/ConfirmPanel';
 import LateBadge from '@/components/LateBadge';
 import NotFoundOrLoading from '@/components/NotFoundOrLoading';
 import Link from 'next/link';
@@ -35,14 +36,17 @@ export default function ProcessDetail({ params }: { params: Promise<{ id: string
 
   // 消す前に1回確かめる。消した後は、この画面に残って知らせる
   const [confirming, setConfirming] = useState(false);
+  const removeButton = useRef<HTMLButtonElement>(null);
   const [removed, setRemoved] = useState<{ name: string; jobId: string } | null>(null);
+  const removedText = useRef<HTMLParagraphElement>(null);
+  useEffect(() => removedText.current?.focus(), [removed]);
 
   const process = processes.find((p) => p.id === id);
 
   if (!process && removed) {
     return (
       <div className="mx-auto max-w-2xl w-full px-6 py-12">
-        <p className="text-sm text-slate-700 wrap-anywhere">工程「{removed.name}」を消しました。</p>
+        <p ref={removedText} tabIndex={-1} className="text-sm text-slate-700 wrap-anywhere outline-none">工程「{removed.name}」を消しました。</p>
         <Link href={`/job/${removed.jobId}`} className="mt-4 inline-block py-2 text-sm text-blue-700 underline">
           案件詳細に戻る
         </Link>
@@ -163,29 +167,19 @@ export default function ProcessDetail({ params }: { params: Promise<{ id: string
 
         <div className="border-t border-slate-200 mt-6 pt-4">
           {confirming ? (
-            <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-              <p className="text-sm text-red-800 wrap-anywhere">
-                工程{process.order}「{process.name}」（予定日 {process.scheduledDate}）を消します。消した工程は元に戻せません。
-              </p>
-              <div className="flex gap-2 shrink-0">
-                <button
-                  autoFocus
-                  onClick={() => setConfirming(false)}
-                  className="px-4 py-2 text-sm text-slate-700 bg-white border border-slate-300 hover:border-slate-400 rounded-md transition-colors"
-                >
-                  やめる
-                </button>
-                <button
-                  onClick={handleRemove}
-                  className="px-4 py-2 text-sm font-medium bg-red-600 hover:bg-red-700 text-white rounded-md transition-colors shadow-sm"
-                >
-                  消す
-                </button>
-              </div>
-            </div>
+            <ConfirmPanel
+              opener={removeButton}
+              action="消す"
+              onCancel={() => setConfirming(false)}
+              onConfirm={handleRemove}
+              className="rounded-lg"
+            >
+              工程{process.order}「{process.name}」（予定日 {process.scheduledDate}）を消します。消した工程は元に戻せません。
+            </ConfirmPanel>
           ) : (
             <div className="flex justify-end">
               <button
+                ref={removeButton}
                 onClick={() => setConfirming(true)}
                 className="text-xs text-slate-600 border border-slate-300 hover:border-slate-400 hover:text-slate-900 rounded-md px-3 py-2.5 sm:py-1.5 flex items-center gap-1 shrink-0 transition-colors"
               >
@@ -314,22 +308,25 @@ export default function ProcessDetail({ params }: { params: Promise<{ id: string
         </SideCard>
       </div>
 
-      {toast && (
-        <div
-          className={`fixed bottom-6 right-6 z-50 px-4 py-3 rounded-lg shadow-lg border flex items-center gap-2 text-sm font-medium animate-in slide-in-from-bottom-4 ${
-            toast.variant === 'blue'
-              ? 'bg-blue-600 border-blue-700 text-white'
-              : toast.variant === 'green'
-              ? 'bg-green-700 border-green-800 text-white'
-              : 'bg-red-600 border-red-700 text-white'
-          }`}
-        >
-          {toast.variant === 'blue' && <PlayCircle className="w-4 h-4" />}
-          {toast.variant === 'green' && <CheckCircle className="w-4 h-4" />}
-          {toast.variant === 'red' && <AlertTriangle className="w-4 h-4" />}
-          <span>{toast.message}</span>
-        </div>
-      )}
+      {/* 読み上げに伝わるよう、入れ物は先に置いておく */}
+      <div role="status">
+        {toast && (
+          <div
+            className={`fixed bottom-6 right-6 z-50 px-4 py-3 rounded-lg shadow-lg border flex items-center gap-2 text-sm font-medium animate-in slide-in-from-bottom-4 ${
+              toast.variant === 'blue'
+                ? 'bg-blue-600 border-blue-700 text-white'
+                : toast.variant === 'green'
+                ? 'bg-green-700 border-green-800 text-white'
+                : 'bg-red-600 border-red-700 text-white'
+            }`}
+          >
+            {toast.variant === 'blue' && <PlayCircle className="w-4 h-4" />}
+            {toast.variant === 'green' && <CheckCircle className="w-4 h-4" />}
+            {toast.variant === 'red' && <AlertTriangle className="w-4 h-4" />}
+            <span>{toast.message}</span>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

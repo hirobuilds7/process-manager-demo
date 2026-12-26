@@ -1,19 +1,22 @@
 'use client';
-import { useState } from 'react';
+import { useState, type RefObject } from 'react';
 import InputError from '@/components/InputError';
 import { CURRENT_DATE, MACHINES, WORKERS } from '@/lib/sample-data';
+import { useCloseTo } from '@/lib/press';
 import { addEntries, SAVE_FAILED } from '@/lib/store';
 import type { Process } from '@/lib/types';
-import { isCountText, isRealDate } from '@/lib/validate';
+import { countError, isRealDate, MAX_MINUTES } from '@/lib/validate';
 
 export function AddProcessForm({
   jobId,
   order,
+  opener,
   onSaved,
   onCancel,
 }: {
   jobId: string;
   order: number;
+  opener: RefObject<HTMLElement | null>; // この欄を開いたボタン
   onSaved: () => void;
   onCancel: () => void;
 }) {
@@ -25,7 +28,10 @@ export function AddProcessForm({
 
   const [saveFailed, setSaveFailed] = useState(false);
 
-  const canSave = processName.trim().length > 0 && isCountText(estimated) && isRealDate(scheduledDate);
+  useCloseTo(opener);
+
+  const minutesError = countError(estimated, MAX_MINUTES);
+  const canSave = processName.trim().length > 0 && !minutesError && isRealDate(scheduledDate);
 
   const handleSave = () => {
     if (!canSave) return;
@@ -98,9 +104,10 @@ export function AddProcessForm({
             value={estimated}
             onChange={(e) => setEstimated(e.target.value)}
             min={1}
+            max={MAX_MINUTES}
             className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
           />
-          {!isCountText(estimated) && <InputError>1以上の整数で入れてください</InputError>}
+          {minutesError && <InputError>{minutesError}</InputError>}
         </div>
         <div>
           <label htmlFor="process-day" className="text-xs text-slate-600 mb-1 block">予定日</label>

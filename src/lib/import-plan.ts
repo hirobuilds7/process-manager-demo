@@ -1,7 +1,7 @@
 import { MACHINES, WORKERS } from './sample-data';
 import type { CsvLine } from './csv';
 import type { Client, Job, Process } from './types';
-import { toCountText, toIsoDate } from './validate';
+import { MAX_MINUTES, MAX_ORDER, MAX_QUANTITY, toCountText, toIsoDate, upTo } from './validate';
 
 export type Registered = { jobs: Job[]; clients: Client[]; processes: Process[] };
 
@@ -19,7 +19,7 @@ export type ImportRow = {
   scheduledDate: string;
   errors: string[]; // 入れられない理由
   notes: string[]; // 使わない値の知らせ（行は入れる・飛ばすのまま）
-  again: string | null; // 予定日だけ違う同じ工程が登録に在る時の知らせ（行は別の工程として入れる）
+  again: string | null; // 予定日だけ違う同じ工程が、登録かこのファイルの前の行に在る時の知らせ（行は別の工程として入れる）
   newClient: boolean; // 登録に無い客先（取り込むと、新しく足す）
   skip: 'registered' | 'same' | null; // 登録済みの工程／このファイルの前の行と同じ
 };
@@ -32,7 +32,7 @@ export type ImportPlan = {
 };
 
 // 案件名＋客先＋納期が同じなら、同じ案件
-const jobKey = (name: string, clientName: string, dueDate: string) => JSON.stringify([name, clientName, dueDate]);
+export const jobKey = (name: string, clientName: string, dueDate: string) => JSON.stringify([name, clientName, dueDate]);
 // 案件＋工程名＋順＋予定日が同じなら、同じ工程
 const processKey = (job: string, name: string, order: number, scheduledDate: string) =>
   JSON.stringify([job, name, order, scheduledDate]);
@@ -128,8 +128,14 @@ function differences(same: Process[], machineName: string, workerName: string, e
   return list.some((d) => d.length === 0) ? [] : list[0];
 }
 
-// 数の列が読めない時の理由。読めなかった字も出す
-const badCount = (name: string, text: string, how: string) => (text ? `${name}「${text}」は読めません（${how}）` : `${name}なし`);
+// 数の列を読む。読めない時と大きすぎる時は、書いてあった字も入れた理由を返す
+function readCount(name: string, text: string, max: number, how: string): { value: string | null; error: string } {
+  const value = toCountText(text);
+  if (value === null) return { value, error: text ? `${name}「${text}」は読めません（${how}）` : `${name}なし` };
+  return Number(value) > max ? { value: null, error: `${name}「${text}」は大きすぎます（${upTo(max)}）` } : { value, error: '' };
+}
+
+const dateList = (dates: string[]) => `${dates.slice(0, 3).join('・').replaceAll('-', '/')}${dates.length > 3 ? 'など' : ''}`;
 
 // 取り込んだ後に出す、誤りで入れんかった行の知らせ。無ければ空
 export function failedText(rows: ImportRow[]): string {
@@ -143,6 +149,7 @@ export function checkRows(lines: CsvLine[], registered: Registered): ImportRow[]
   const clientNames = new Set(registered.clients.map((c) => c.name));
   const seen = new Set<string>();
   const firstRows = new Map<string, ImportRow>(); // 新しい案件の数量を決める行
+  const rowsByStep = new Map<string, ImportRow[]>(); // このファイルから入れる行
   const data = lines.length > 0 && isHeader(lines[0].cells) ? lines.slice(1) : lines;
 
   return data.map(({ line, cells }) => {
@@ -158,20 +165,22 @@ export function checkRows(lines: CsvLine[], registered: Registered): ImportRow[]
       estimatedText = '',
       scheduledText = '',
     ] = cells;
-    const [quantity, order, estimated] = [quantityText, orderText, estimatedText].map(toCountText);
+    const { value: quantity, error: quantityError } = readCount('数量', quantityText, MAX_QUANTITY, '1以上の整数で。例：1200');
+    const { value: order, error: orderError } = readCount('工程順', orderText, MAX_ORDER, '1以上の整数で。例：1');
+    const { value: estimated, error: estimatedError } = readCount('予定時間', estimatedText, MAX_MINUTES, '分を、1以上の整数で。例：90');
     const dueDate = toIsoDate(dueText);
     const scheduledDate = toIsoDate(scheduledText);
 
     const errors: string[] = [];
     if (!jobName) errors.push('案件名なし');
     if (!clientName) errors.push('客先なし');
-    if (!quantity) errors.push(badCount('数量', quantityText, '1以上の整数で。例：1200'));
+    if (quantityError) errors.push(quantityError);
     if (!dueDate) errors.push('納期の日付が正しくない（例：2026-12-24）');
     if (!processName) errors.push('工程名なし');
-    if (!order) errors.push(badCount('工程順', orderText, '1以上の整数で。例：1'));
+    if (orderError) errors.push(orderError);
     if (!MACHINES.some((m) => m.name === machineName)) errors.push(machineName ? `機械「${machineName}」未登録` : '機械なし');
     if (!WORKERS.some((w) => w.name === workerName)) errors.push(workerName ? `作業者「${workerName}」未登録` : '作業者なし');
-    if (!estimated) errors.push(badCount('予定時間', estimatedText, '分を、1以上の整数で。例：90'));
+    if (estimatedError) errors.push(estimatedError);
     if (!scheduledDate) errors.push('予定日の日付が正しくない（例：2026-12-24）');
 
     const row: ImportRow = {
@@ -200,9 +209,18 @@ export function checkRows(lines: CsvLine[], registered: Registered): ImportRow[]
       if (same) row.skip = 'registered';
       else if (seen.has(whole)) row.skip = 'same';
       seen.add(whole);
-      const dates = datesByStep.get(stepKey(key, processName, Number(order))) ?? [];
-      if (!row.skip && dates.length > 0) {
-        row.again = `登録済みの同じ工程（予定日 ${dates.slice(0, 3).join('・').replaceAll('-', '/')}${dates.length > 3 ? 'など' : ''}）とは別に足します`;
+      if (!row.skip) {
+        const step = stepKey(key, processName, Number(order));
+        const dates = datesByStep.get(step) ?? [];
+        const before = rowsByStep.get(step) ?? [];
+        const otherDays = before.filter((r) => r.scheduledDate !== row.scheduledDate);
+        const lineNums = `${otherDays.slice(0, 3).map((r) => `${r.lineNum}行目`).join('・')}${otherDays.length > 3 ? 'など' : ''}`;
+        const others = [
+          ...(dates.length > 0 ? [`登録済みの同じ工程（予定日 ${dateList(dates)}）`] : []),
+          ...(otherDays.length > 0 ? [`${lineNums}の同じ工程（予定日 ${dateList(otherDays.map((r) => r.scheduledDate))}）`] : []),
+        ];
+        if (others.length > 0) row.again = `${others.join('、')}とは別に足します`;
+        rowsByStep.set(step, [...before, row]);
       }
 
       const job = jobByKey.get(key);

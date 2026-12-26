@@ -1,6 +1,7 @@
 'use client';
-import { useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
+import { ignoreNextPress } from '@/lib/press';
 import { addEntries, getState, SAVE_FAILED } from '@/lib/store';
 import ImportPreview from '@/components/ImportPreview';
 import { dayFromToday, MACHINES, WORKERS } from '@/lib/sample-data';
@@ -25,6 +26,10 @@ export default function ImportPage() {
   const [imported, setImported] = useState<
     (ImportPlan & { skipped: number; noted: number; again: number; failed: string; invalid: ImportRow[] }) | null
   >(null);
+
+  // 押したボタンは下見と一緒に消えるので、完了の知らせへキーボードの位置を移す（読み上げもここから）
+  const doneText = useRef<HTMLParagraphElement>(null);
+  useEffect(() => doneText.current?.focus(), [imported]);
 
   const showText = (text: string | null) => {
     setImported(null);
@@ -84,6 +89,7 @@ export default function ImportPage() {
       setNotice(`1件も取り込んでいません。${SAVE_FAILED}`);
       return;
     }
+    ignoreNextPress();
     setNotice('');
     setImported({ ...plan, skipped: skippedRows.length, noted: notedRows.length, again: againRows.length, failed: failedText(rows), invalid: invalidRows });
     setRows([]);
@@ -112,7 +118,7 @@ export default function ImportPage() {
           <FileText className="w-4 h-4" />
           <p className="text-sm font-medium">CSVフォーマット</p>
         </div>
-        <p className="text-xs text-slate-600 mb-3">
+        <p className="text-xs text-slate-600 mb-3 max-w-3xl">
           見出しの次の行から、1行に1工程ずつ入れます。列は左から {COLUMN_ORDER} の順です（順が違うと取り込めません）。同じ「案件名 + 客先 + 納期」の行は、1つの案件にまとめます。もう登録してある工程は、二重に入れずに飛ばします。登録してある工程の予定日は、ここでは変えられません（予定日を変えた行は、別の工程として足します）。予定時間は分で入れます。
         </p>
         <div className="bg-slate-50 border border-slate-200 rounded-md p-3 text-xs font-mono min-h-[4.5rem] text-slate-700 whitespace-pre overflow-x-auto">
@@ -149,8 +155,12 @@ export default function ImportPage() {
         </div>
       </div>
 
+      <p role="status" className="sr-only">
+        {rows.length > 0 && `${rows.length}行を読みました。取り込めるのは ${validRows.length}件、エラーは ${invalidRows.length}行です。${columnNote}`}
+      </p>
+
       {notice && (
-        <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 flex items-center gap-2 text-red-800 shadow-sm">
+        <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 flex items-center gap-2 text-red-800 shadow-sm">
           <AlertTriangle className="w-5 h-5 shrink-0" />
           <p className="text-sm font-medium min-w-0 wrap-anywhere">{notice}</p>
         </div>
@@ -160,7 +170,7 @@ export default function ImportPage() {
         <div className="mb-4 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-green-800 shadow-sm">
           <div className="flex items-center gap-2">
             <CheckCircle className="w-5 h-5 shrink-0" />
-            <p className="text-sm font-medium">
+            <p ref={doneText} tabIndex={-1} className="text-sm font-medium outline-none">
               取り込み完了：新規案件 {imported.jobs.length}件・工程 {imported.processes.length}件
               {imported.clients.length > 0 && <span>・新規客先 {imported.clients.length}件</span>}
               を追加しました
@@ -178,7 +188,7 @@ export default function ImportPage() {
             <p className="mt-2 flex items-start gap-2 text-sm font-medium text-orange-800">
               <AlertTriangle className="w-5 h-5 shrink-0" />
               <span className="min-w-0 text-pretty">
-                予定日だけ違う{imported.again}件は、前の予定日の工程も残っています。要らない方は、下の案件を開いて工程を押すと、1件ずつ消せます。
+                予定日だけ違う{imported.again}件は、ほかの予定日の同じ工程も残っています。要らない方は、下の案件を開いて工程を押すと、1件ずつ消せます。
               </span>
             </p>
           )}

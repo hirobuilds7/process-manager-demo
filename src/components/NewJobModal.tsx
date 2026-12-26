@@ -1,20 +1,24 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { X } from 'lucide-react';
 import InputError from '@/components/InputError';
 import { outsidePress, tabTarget } from '@/lib/modal';
-import { buildNewJob, canAddJob, NEW_CLIENT, type NewJobForm } from '@/lib/new-job';
+import { buildNewJob, canAddJob, findSameJob, NEW_CLIENT, type NewJobForm } from '@/lib/new-job';
 import { dayFromToday, MACHINES, WORKERS } from '@/lib/sample-data';
 import { SAVE_FAILED } from '@/lib/store';
-import type { Client } from '@/lib/types';
-import { isCountText, isRealDate } from '@/lib/validate';
+import { ignoreNextPress } from '@/lib/press';
+import type { Client, Job } from '@/lib/types';
+import { countError, isRealDate, MAX_MINUTES, MAX_QUANTITY } from '@/lib/validate';
 
 export default function NewJobModal({
   existingClients,
+  existingJobs,
   onClose,
   onSave,
 }: {
   existingClients: Client[];
+  existingJobs: Job[];
   onClose: () => void;
   onSave: (entries: ReturnType<typeof buildNewJob>) => boolean; // 保存できなかった時は false
 }) {
@@ -33,7 +37,10 @@ export default function NewJobModal({
   const [saveFailed, setSaveFailed] = useState(false);
 
   const isNewClient = form.clientId === NEW_CLIENT;
-  const canSave = canAddJob(form);
+  const sameJob = findSameJob(form, existingClients, existingJobs);
+  const canSave = canAddJob(form) && !sameJob;
+  const quantityError = countError(form.quantity, MAX_QUANTITY);
+  const minutesError = countError(form.estimated, MAX_MINUTES);
 
   // 開いたら焦点を窓へ、閉じたら元のボタンへ
   const dialog = useRef<HTMLDivElement>(null);
@@ -42,6 +49,7 @@ export default function NewJobModal({
     dialog.current?.focus();
     return () => {
       if (opener instanceof HTMLElement) opener.focus();
+      ignoreNextPress();
     };
   }, []);
 
@@ -50,7 +58,7 @@ export default function NewJobModal({
       // 漢字の変換を Esc で取り消した時は、窓を閉じん
       if (e.key === 'Escape' && !e.isComposing) onClose();
       if (e.key === 'Tab' && dialog.current) {
-        const items = [...dialog.current.querySelectorAll<HTMLElement>('button:enabled, input, select')];
+        const items = [...dialog.current.querySelectorAll<HTMLElement>('button:enabled, input, select, a[href]')];
         const next = tabTarget(items, document.activeElement as HTMLElement | null, e.shiftKey);
         if (next) {
           e.preventDefault();
@@ -140,9 +148,10 @@ export default function NewJobModal({
                   value={form.quantity}
                   onChange={set('quantity')}
                   min={1}
+                  max={MAX_QUANTITY}
                   className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
-                {!isCountText(form.quantity) && <InputError>1以上の整数で入れてください</InputError>}
+                {quantityError && <InputError>{quantityError}</InputError>}
               </Field>
               <Field id="job-due" label="納期">
                 <input
@@ -201,13 +210,25 @@ export default function NewJobModal({
                 value={form.estimated}
                 onChange={set('estimated')}
                 min={1}
+                max={MAX_MINUTES}
                 className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
-              {!isCountText(form.estimated) && <InputError>1以上の整数で入れてください</InputError>}
+              {minutesError && <InputError>{minutesError}</InputError>}
             </Field>
           </Section>
         </div>
 
+        {sameJob && (
+          <div className="px-5 pb-3">
+            <InputError>
+              客先・案件名・納期が同じ案件が、もうあります。工程を足す時は、
+              <Link href={`/job/${sameJob.id}`} className="underline underline-offset-2 hover:text-red-900">
+                登録済みの案件
+              </Link>
+              を開いてください。
+            </InputError>
+          </div>
+        )}
         {saveFailed && (
           <div className="px-5 pb-3">
             <InputError>{SAVE_FAILED}</InputError>

@@ -1,6 +1,7 @@
+import { jobKey } from './import-plan';
 import { CURRENT_DATE } from './sample-data';
 import type { Client, Job, Process } from './types';
-import { isCountText, isRealDate } from './validate';
+import { countError, isRealDate, MAX_MINUTES, MAX_QUANTITY } from './validate';
 
 export const NEW_CLIENT = '__new__';
 
@@ -20,10 +21,17 @@ export type NewJobForm = {
 export const canAddJob = (form: NewJobForm) =>
   form.jobName.trim() !== '' &&
   form.processName.trim() !== '' &&
-  isCountText(form.quantity) &&
+  !countError(form.quantity, MAX_QUANTITY) &&
   isRealDate(form.dueDate) &&
-  isCountText(form.estimated) &&
+  !countError(form.estimated, MAX_MINUTES) &&
   (form.clientId !== NEW_CLIENT || form.newClientName.trim() !== '');
+
+// 案件名＋客先＋納期が同じ、登録済みの案件（CSV の取り込みと同じ見分け方）
+export function findSameJob(form: NewJobForm, clients: Client[], jobs: Job[]): Job | undefined {
+  const nameOf = (id: string) => clients.find((c) => c.id === id)?.name ?? '';
+  const key = jobKey(form.jobName.trim(), form.clientId === NEW_CLIENT ? form.newClientName.trim() : nameOf(form.clientId), form.dueDate);
+  return jobs.find((j) => jobKey(j.name, nameOf(j.clientId), j.dueDate) === key);
+}
 
 // stamp は id に使う数（ふつうは Date.now()）
 export function buildNewJob(form: NewJobForm, clients: Client[], stamp: number): { client?: Client; job: Job; process: Process } {

@@ -25,6 +25,18 @@ export function isCountText(text: string): boolean {
   return /^\d+$/.test(text) && isCount(Number(text));
 }
 
+// 桁の打ちまちがいを拾う上限
+export const MAX_QUANTITY = 9_999_999;
+export const MAX_MINUTES = 9_999;
+export const MAX_ORDER = 999;
+export const upTo = (max: number) => `${max.toLocaleString('ja-JP')} まで`;
+
+// 画面の数の欄の誤り。無ければ空
+export function countError(text: string, max: number): string {
+  if (/^\d+$/.test(text) && Number(text) > max) return `${upTo(max)}の数で入れてください`;
+  return isCountText(text) ? '' : '1以上の整数で入れてください';
+}
+
 // CSV の数は、全角（１００）と3桁ごとの桁区切り（1,200）も受けて、数字だけの並びに直す。
 // 区切りの位置がおかしい物（1,20）は、打ちまちがいか分からないので null
 export function toCountText(text: string): string | null {

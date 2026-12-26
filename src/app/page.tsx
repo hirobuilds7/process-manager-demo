@@ -1,10 +1,11 @@
 'use client';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import Link from 'next/link';
 import { useStore, addEntries, resetAll } from '@/lib/store';
 import { WORKERS, MACHINES, CURRENT_DATE, CURRENT_WEEKDAY, TOMORROW } from '@/lib/sample-data';
 import { countByStatus, jobsNotToday, onDay, overdue } from '@/lib/summary';
 import type { Process, ProcessStatus, Job, Client } from '@/lib/types';
+import ConfirmPanel from '@/components/ConfirmPanel';
 import NewJobModal from '@/components/NewJobModal';
 import {
   AlertTriangle,
@@ -43,6 +44,7 @@ export default function Home() {
   const { loaded, processes, jobs, clients, resets } = useStore();
   const [showModal, setShowModal] = useState(false);
   const [resetting, setResetting] = useState(false); // 全部消す前に1回確かめる
+  const resetButton = useRef<HTMLButtonElement>(null);
 
   const todayProcesses = onDay(processes, CURRENT_DATE);
   const jobsMap = new Map(jobs.map((j) => [j.id, j]));
@@ -91,6 +93,7 @@ export default function Home() {
             <span>CSV取り込み</span>
           </Link>
           <button
+            ref={resetButton}
             onClick={() => setResetting(true)}
             className="text-xs text-slate-500 hover:text-slate-700 border border-slate-300 hover:border-slate-400 rounded-md px-3 py-2.5 sm:py-1.5 flex items-center gap-1 transition-colors"
             title="操作した進捗と、追加した案件・客先を消して、最初の見本に戻す（デモ用）"
@@ -102,34 +105,24 @@ export default function Home() {
       </div>
 
       {resetting && (
-        <div className="mb-4 sm:mb-6 rounded-xl border border-red-200 bg-red-50 px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shadow-sm">
-          <p className="text-sm text-red-800">
-            追加した案件・取り込んだ CSV・押した進捗を全部消して、最初の見本に戻します。消した物は元に戻せません。
-          </p>
-          <div className="flex gap-2 shrink-0">
-            <button
-              autoFocus
-              onClick={() => setResetting(false)}
-              className="px-4 py-2 text-sm text-slate-700 bg-white border border-slate-300 hover:border-slate-400 rounded-md transition-colors"
-            >
-              やめる
-            </button>
-            <button
-              onClick={() => {
-                resetAll();
-                setResetting(false);
-              }}
-              className="px-4 py-2 text-sm font-medium bg-red-600 hover:bg-red-700 text-white rounded-md transition-colors shadow-sm"
-            >
-              全部消して戻す
-            </button>
-          </div>
-        </div>
+        <ConfirmPanel
+          opener={resetButton}
+          action="全部消して戻す"
+          onCancel={() => setResetting(false)}
+          onConfirm={() => {
+            resetAll();
+            setResetting(false);
+          }}
+          className="mb-4 sm:mb-6 rounded-xl shadow-sm"
+        >
+          追加した案件・取り込んだ CSV・押した進捗を全部消して、最初の見本に戻します。消した物は元に戻せません。
+        </ConfirmPanel>
       )}
 
       {showModal && (
         <NewJobModal
           existingClients={clients}
+          existingJobs={jobs}
           onClose={() => setShowModal(false)}
           onSave={({ client, job, process }) => {
             const saved = addEntries({ clients: client ? [client] : [], jobs: [job], processes: [process] });

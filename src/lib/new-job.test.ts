@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { buildNewJob, NEW_CLIENT, type NewJobForm } from './new-job';
-import { CLIENTS } from './sample-data';
+import { buildNewJob, canAddJob, findSameJob, NEW_CLIENT, type NewJobForm } from './new-job';
+import { CLIENTS, JOBS } from './sample-data';
 
 const form: NewJobForm = {
   clientId: NEW_CLIENT,
@@ -25,5 +25,19 @@ describe('新規案件', () => {
     const { client, job } = buildNewJob({ ...form, newClientName: ' 東西工業 ' }, CLIENTS, 1);
     expect(client).toBeUndefined();
     expect(job.clientId).toBe('c1');
+  });
+  it('客先・案件名・納期が同じ案件が在れば見つける（客先を名で打っても、選んでも）', () => {
+    const [had] = JOBS;
+    const same = { ...form, clientId: had.clientId, jobName: ` ${had.name} `, dueDate: had.dueDate };
+    const typed = { ...same, clientId: NEW_CLIENT, newClientName: CLIENTS.find((c) => c.id === had.clientId)!.name };
+    expect([same, typed].map((f) => findSameJob(f, CLIENTS, JOBS)?.id)).toEqual([had.id, had.id]);
+    for (const other of [{ dueDate: '2030-01-01' }, { jobName: '別の案件' }, { clientId: NEW_CLIENT }]) {
+      expect(findSameJob({ ...same, ...other }, CLIENTS, JOBS)).toBeUndefined();
+    }
+  });
+  it('数量と予定時間は、上限を越えたら足せない', () => {
+    expect(canAddJob({ ...form, quantity: '9999999', estimated: '9999' })).toBe(true);
+    expect(canAddJob({ ...form, quantity: '10000000' })).toBe(false);
+    expect(canAddJob({ ...form, estimated: '10000' })).toBe(false);
   });
 });

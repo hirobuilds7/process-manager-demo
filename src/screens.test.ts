@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import ImportPage from '@/app/import/page';
 import { AddProcessForm } from '@/components/AddProcessForm';
+import InputError from '@/components/InputError';
 import LateBadge from '@/components/LateBadge';
 import ImportPreview from '@/components/ImportPreview';
 import NewJobModal from '@/components/NewJobModal';
@@ -13,8 +14,8 @@ import { checkRows } from '@/lib/import-plan';
 import { CLIENTS, CURRENT_DATE, JOBS, PROCESSES, dayFromToday } from '@/lib/sample-data';
 
 const noop = () => {};
-const modal = renderToStaticMarkup(createElement(NewJobModal, { existingClients: CLIENTS, onClose: noop, onSave: () => true }));
-const addProcess = renderToStaticMarkup(createElement(AddProcessForm, { jobId: 'j1', order: 1, onSaved: noop, onCancel: noop }));
+const modal = renderToStaticMarkup(createElement(NewJobModal, { existingClients: CLIENTS, existingJobs: JOBS, onClose: noop, onSave: () => true }));
+const addProcess = renderToStaticMarkup(createElement(AddProcessForm, { jobId: 'j1', order: 1, opener: { current: null }, onSaved: noop, onCancel: noop }));
 const importPage = renderToStaticMarkup(createElement(ImportPage));
 
 describe('キーボードと読み上げ', () => {
@@ -114,6 +115,16 @@ describe('書き方', () => {
   });
   it('全部消す resetAll は、押した所から直に呼ばない（1回確かめる）', () => expect(having(/onClick={resetAll}/)).toEqual([]));
   it('札を点滅させない（底で字が読めなくなる）', () => expect(having(/animate-pulse/)).toEqual([]));
+  it('消す前の確かめは、焦点を戻す ConfirmPanel を使う（画面ごとに書かない）', () => {
+    expect(having(/<ConfirmPanel\b/).map((f) => f.replaceAll('\\', '/')).sort()).toEqual(['app/page.tsx', 'app/process/[id]/page.tsx']);
+    expect(having(/autoFocus[^]{0,80}setConfirming|autoFocus[^]{0,80}setResetting/)).toEqual([]);
+  });
+  it('操作の結果の知らせは、読み上げに伝わる', () => {
+    const toast = readFileSync('src/app/process/[id]/page.tsx', 'utf8');
+    expect(toast).toMatch(/<div role="status">\s*\{toast &&/);
+    expect(importPage).toContain('<p role="status" class="sr-only"></p>');
+    expect(renderToStaticMarkup(createElement(InputError, null, 'x'))).toContain('role="alert"');
+  });
   it('控えは store からだけ触る（保存を止めたブラウザで、画面ごと落ちん）', () => expect(having(/sessionStorage|localStorage/)).toEqual([]));
   it('白い字の下の緑は、読める濃さにする', () => expect(having(/bg-green-600/)).toEqual([]));
 });

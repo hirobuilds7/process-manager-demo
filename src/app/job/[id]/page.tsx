@@ -1,5 +1,5 @@
 'use client';
-import { useState, use } from 'react';
+import { useRef, useState, use } from 'react';
 import { AddProcessForm } from '@/components/AddProcessForm';
 import LateBadge from '@/components/LateBadge';
 import NotFoundOrLoading from '@/components/NotFoundOrLoading';
@@ -45,6 +45,7 @@ export default function JobDetail({ params }: { params: Promise<{ id: string }> 
   const { id } = use(params);
   const { loaded, processes, jobs, clients } = useStore();
   const [showAdd, setShowAdd] = useState(false);
+  const addButton = useRef<HTMLButtonElement>(null);
 
   const job = jobs.find((j) => j.id === id);
   const client = job ? clients.find((c) => c.id === job.clientId) : null;
@@ -104,6 +105,7 @@ export default function JobDetail({ params }: { params: Promise<{ id: string }> 
         <div className="flex items-center justify-between mb-4">
           <p className="text-sm font-medium text-slate-700">工程一覧</p>
           <button
+            ref={addButton}
             onClick={() => setShowAdd(!showAdd)}
             className="text-xs bg-blue-600 hover:bg-blue-700 text-white rounded-md px-3 py-2.5 sm:py-1.5 flex items-center gap-1 transition-colors shadow-sm"
           >
@@ -116,6 +118,7 @@ export default function JobDetail({ params }: { params: Promise<{ id: string }> 
           <AddProcessForm
             jobId={id}
             order={nextOrder(jobProcesses)}
+            opener={addButton}
             onSaved={() => setShowAdd(false)}
             onCancel={() => setShowAdd(false)}
           />
