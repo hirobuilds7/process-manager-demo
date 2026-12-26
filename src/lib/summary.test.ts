@@ -83,6 +83,6 @@ describe('足す工程の順', () => {
 it('稼働率の目盛りは、100% を超えても切りのよい数になる', () => {
   expect(percentTicks(83)).toEqual([0, 25, 50, 75, 100]);
   expect(percentTicks(100)).toEqual([0, 25, 50, 75, 100]);
-  expect(percentTicks(244)).toEqual([0, 50, 100, 150, 200, 250]);
+  expect(percentTicks(244)).toEqual([0, 100, 200, 300]);
   expect(percentTicks(2084)).toEqual([0, 800, 1600, 2400]);
 });

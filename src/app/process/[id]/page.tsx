@@ -368,9 +368,9 @@ export default function ProcessDetail({ params }: { params: Promise<{ id: string
             {toast.variant === 'green' && <CheckCircle className="w-4 h-4" />}
             {toast.variant === 'red' && <AlertTriangle className="w-4 h-4 shrink-0" />}
             {toast.variant === 'gray' && <Undo2 className="w-4 h-4 shrink-0" />}
-            <span className="text-pretty">
+            <p className="text-pretty">
               <Message text={toast.message} />
-            </span>
+            </p>
           </div>
         )}
       </div>
