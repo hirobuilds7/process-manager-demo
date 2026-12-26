@@ -49,7 +49,12 @@ export default function ProcessDetail({ params }: { params: Promise<{ id: string
   const undoButton = useRef<HTMLButtonElement>(null);
   const [moveFocus, setMoveFocus] = useState(0);
   useEffect(() => {
-    if (moveFocus > 0) (undoButton.current ?? completeButton.current)?.focus();
+    if (moveFocus === 0) return;
+    const move = () => (undoButton.current ?? completeButton.current)?.focus();
+    move();
+    // 2度押しの2回目が、押せなくなった「完了」に当たると位置が消えるので、消えていたら置き直す
+    const timer = setTimeout(() => document.activeElement === document.body && move(), 500);
+    return () => clearTimeout(timer);
   }, [moveFocus]);
 
   if (!process && removed) {
@@ -98,9 +103,7 @@ export default function ProcessDetail({ params }: { params: Promise<{ id: string
   };
   const handleStart = () => update('in_progress', '工程を開始しました', 'blue');
   const handleComplete = () => {
-    if (!update('completed', '工程を完了しました', 'green')) return;
-    ignoreNextPress(); // 押せなくなった「完了」に2度押しが当たると、キーボードの位置が消える
-    setMoveFocus((n) => n + 1);
+    if (update('completed', '工程を完了しました', 'green')) setMoveFocus((n) => n + 1);
   };
   const handleUndo = () => {
     const status = undoComplete(id);
