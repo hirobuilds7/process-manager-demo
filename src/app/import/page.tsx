@@ -81,7 +81,7 @@ export default function ImportPage() {
     skippedRows.length > 0 && `飛ばす ${skippedRows.length}`,
     againRows.length > 0 && `有効のうち同じ工程あり ${againRows.length}`,
     notedRows.length > 0 && `使わない値あり ${notedRows.length}`,
-    lateRows.length > 0 && `予定日が納期より後 ${lateRows.length}`,
+    lateRows.length > 0 && `納期より後 ${lateRows.length}`,
     `エラー ${invalidRows.length}`,
   ].filter((text) => text !== false);
 
