@@ -105,7 +105,7 @@ export default function NewJobModal({
           </button>
         </div>
 
-        <div className="px-5 py-4 space-y-4 max-h-[70vh] overflow-y-auto">
+        <div className="px-5 py-4 space-y-4 max-h-[60dvh] overflow-y-auto">
           <Section title="案件情報">
             <Field id="job-client" label="客先">
               <select

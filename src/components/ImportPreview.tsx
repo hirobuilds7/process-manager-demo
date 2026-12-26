@@ -34,7 +34,9 @@ export default function ImportPreview({ rows }: { rows: ImportRow[] }) {
               {[withOrder(r), r.machineName, r.workerName].filter(Boolean).join('・')}
             </p>
             <p className="mt-0.5 text-xs text-slate-600 tabular-nums wrap-anywhere">
-              {[r.quantity && `数量 ${withUnit(r.quantity, '個')}`, r.estimated && `予定 ${withUnit(r.estimated, '分')}`, r.scheduledDate && `予定日 ${r.scheduledDate}`].filter(Boolean).join('・')}
+              {[r.quantity && `数量 ${withUnit(r.quantity, '個')}`, r.estimated && `予定 ${withUnit(r.estimated, '分')}`].filter(Boolean).join('・')}
+              {r.scheduledDate && (r.quantity || r.estimated) && '・'}
+              {r.scheduledDate && <span className="inline-block max-w-full">予定日 {r.scheduledDate}</span>}
             </p>
             {r.errors.length > 0 && (
               <p className="mt-1 flex items-start gap-1 text-xs text-red-700">

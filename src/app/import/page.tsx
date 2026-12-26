@@ -77,7 +77,7 @@ export default function ImportPage() {
   const counts = [
     newClients > 0 && `新しい客先 ${newClients}`,
     skippedRows.length > 0 && `飛ばす ${skippedRows.length}`,
-    againRows.length > 0 && `有効のうち同じ工程が重なる ${againRows.length}`,
+    againRows.length > 0 && `有効のうち同じ工程あり ${againRows.length}`,
     notedRows.length > 0 && `使わない値あり ${notedRows.length}`,
     `エラー ${invalidRows.length}`,
   ].filter((text) => text !== false);
@@ -174,7 +174,7 @@ export default function ImportPage() {
               取り込み完了：新規案件 {imported.jobs.length}件・工程 {imported.processes.length}件
               {imported.clients.length > 0 && <span>・新規客先 {imported.clients.length}件</span>}
               を追加しました
-              {imported.skipped > 0 && <span>（重なる {imported.skipped}件は飛ばしました）</span>}
+              {imported.skipped > 0 && <span>（登録済みか、前の行と同じ {imported.skipped}件は飛ばしました）</span>}
               {imported.noted > 0 && <span>。{imported.noted}行は、先に入っている値と違う所を使っていません</span>}
             </p>
             <Link
@@ -188,7 +188,7 @@ export default function ImportPage() {
             <p className="mt-2 flex items-start gap-2 text-sm font-medium text-orange-800">
               <AlertTriangle className="w-5 h-5 shrink-0" />
               <span className="min-w-0 text-pretty">
-                同じ工程が重なる{imported.again}件は、もう片方の工程も残っています。要らない方は、下の案件を開いて工程を押すと、1件ずつ消せます。
+                予定日や機械などが違う同じ工程 {imported.again}件は、別の工程として足しました。要らない方は、下の案件を開いて工程を押すと、1件ずつ消せます。
               </span>
             </p>
           )}

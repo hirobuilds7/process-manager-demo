@@ -72,7 +72,7 @@ describe('CSV の下見', () => {
   it('読めない字には単位を付けない', () => {
     const [row] = checkRows(parseCsv(lines[0].replace(',10,', ',"12,34",').replace(',30,', ',三十分,')).lines, { jobs: JOBS, clients: CLIENTS, processes: PROCESSES });
     const out = renderToStaticMarkup(createElement(ImportPreview, { rows: [row] }));
-    expect(out).toContain('数量 12,34・予定 三十分・予定日');
+    expect(out).toMatch(/数量 12,34・予定 三十分・<span[^>]*>予定日/);
   });
   it('予定日だけ違う同じ工程の知らせが、札にも表にも出る', () => {
     const again = { ...rows[0], again: '登録済みの同じ工程（予定日 2026/12/25）とは別に足します' };
