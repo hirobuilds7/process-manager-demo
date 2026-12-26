@@ -131,8 +131,12 @@ export function checkColumns(lines: CsvLine[]): { stop: string; note: string } {
       notes.push(`見出しの行が無いので、列の順は確かめていません。左から ${COLUMN_ORDER} の順に読みます。納期と予定日が逆になっていないか、下のプレビューで確かめてください。逆の時は、列を並べ直して、もう一度選んでください。`);
     }
   } else {
-    if (header > 0) notes.push(`${lines[header].line}行目を見出しと読みます。それより上の行は取り込みません。`);
-    const names = lines[header].cells.slice(0, COLUMNS.length);
+    if (header > 0) {
+      const move = firstStep >= 0 && firstStep < header ? '工程の行が在れば、見出しの下へ移してください。' : '';
+      notes.push(`${lines[header].line}行目を見出しと読みます。それより上の行は取り込みません。${move}`);
+    }
+    // 見出しが10列に足りない時は、残りを空の見出しと見る
+    const names = COLUMNS.map((_, i) => lines[header].cells[i] ?? '');
     // 納期と予定日が逆でも、日付としては読めてしまう。別の列の名が1つでも在れば止める
     const at = names.findIndex((c, i) => ![-1, i].includes(columnOf(c)));
     if (at >= 0) {
@@ -141,7 +145,7 @@ export function checkColumns(lines: CsvLine[]): { stop: string; note: string } {
         note: '',
       };
     }
-    const unknown = names.flatMap((c, i) => (c !== '' && columnOf(c) < 0 ? [`「${c}」は「${COLUMNS[i].name}」`] : []));
+    const unknown = names.flatMap((c, i) => (columnOf(c) < 0 ? [`${c ? `「${c}」` : `${i + 1}列目（空）`}は「${COLUMNS[i].name}」`] : []));
     if (unknown.length > 0) notes.push(`見出しの${unknown.join('、')}の列として読みます。違う時は、列の順を直してください。`);
   }
   if (lines.some((l) => l.cells.slice(COLUMNS.length).some((c) => c !== ''))) {

@@ -235,7 +235,8 @@ describe('列の順の確かめ', () => {
       expect(stop).toContain('4列目は「納期」の列ですが、見出しが「予定日」になっています');
       const text = `${title}\n${HEAD}\n${A1}`;
       const line = title.split('\n').length + 1;
-      expect(columns(text)).toEqual({ stop: '', note: `${line}行目を見出しと読みます。それより上の行は取り込みません。` });
+      const move = title.includes(',12,2026') ? '工程の行が在れば、見出しの下へ移してください。' : '';
+      expect(columns(text)).toEqual({ stop: '', note: `${line}行目を見出しと読みます。それより上の行は取り込みません。${move}` });
       expect(check(text).map((r) => [r.lineNum, r.errors])).toEqual([[line + 1, []]]);
     });
     it('見出しの名が1つも分からない時は、入れずに止める', () => {
@@ -257,6 +258,14 @@ describe('列の順の確かめ', () => {
   it('工程の行の値が列の名と同じでも、見出しと読まない', () => {
     const line = '品名,客先,10,2027-01-07,作業,1,旋盤A,田中,30,2026-12-24';
     expect(check(`${line}\n${A1}`)).toHaveLength(2);
+  });
+  it.each([
+    ['納期と予定日の見出しが空', HEAD.replace('納期', '').replace('予定日', ''), '4列目（空）は「納期」、10列目（空）は「予定日」の列として読みます'],
+    ['最後の列の見出しが無い', HEAD.replace(',予定日', ''), '見出しの10列目（空）は「予定日」の列として読みます'],
+  ])('空の見出しは、どの列として読むかを出す（%s）', (_, head, text) => {
+    const { stop, note } = columns(`${head}\n${swap(A1, 3, 9)}`);
+    expect(stop).toBe('');
+    expect(note).toContain(text);
   });
   it('知らない名の見出しは、どの列として読むかを出す。両方とも知らない名で逆でも、黙っては通さない', () => {
     const { stop, note } = columns(`${HEAD.replace('納期', '着工').replace('予定日', '引渡し')}\n${A1}`);
