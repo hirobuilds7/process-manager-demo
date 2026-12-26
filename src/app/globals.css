@@ -22,3 +22,8 @@ body {
     ui-sans-serif, system-ui, -apple-system, "Segoe UI", "Hiragino Kaku Gothic ProN",
     "Hiragino Sans", "Meiryo", sans-serif;
 }
+
+/* 日本語は文節で折る（「予／定日」のように語の途中で割れるのを防ぐ。効かんブラウザは今までどおり） */
+p {
+  word-break: auto-phrase;
+}

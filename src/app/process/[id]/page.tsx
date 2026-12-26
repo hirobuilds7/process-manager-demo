@@ -1,11 +1,12 @@
 'use client';
 import { useEffect, useState, use } from 'react';
+import LateBadge from '@/components/LateBadge';
+import NotFoundOrLoading from '@/components/NotFoundOrLoading';
 import Link from 'next/link';
-import { loadProcesses, updateProcessStatus, loadUserJobs, loadUserClients } from '@/lib/store';
-import { JOBS, CLIENTS, WORKERS, MACHINES } from '@/lib/sample-data';
-import type { Job as JobType, Client as ClientType } from '@/lib/types';
-import type { Process, ProcessStatus } from '@/lib/types';
-import { ChevronLeft, PlayCircle, CheckCircle, AlertTriangle, Clock, User, Cpu } from 'lucide-react';
+import { removeProcess, useStore, updateProcessStatus } from '@/lib/store';
+import { WORKERS, MACHINES, CURRENT_DATE, TOMORROW } from '@/lib/sample-data';
+import type { ProcessStatus } from '@/lib/types';
+import { ChevronLeft, PlayCircle, CheckCircle, AlertTriangle, Clock, User, Cpu, Trash2 } from 'lucide-react';
 
 const STATUS_LABEL: Record<ProcessStatus, string> = {
   pending: '予定',
@@ -23,16 +24,8 @@ const STATUS_STYLES: Record<ProcessStatus, string> = {
 
 export default function ProcessDetail({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
-  const [processes, setProcesses] = useState<Process[]>([]);
+  const { loaded, processes, jobs, clients } = useStore();
   const [toast, setToast] = useState<{ message: string; variant: 'blue' | 'green' | 'red' } | null>(null);
-  const [userJobs, setUserJobs] = useState<JobType[]>([]);
-  const [userClients, setUserClients] = useState<ClientType[]>([]);
-
-  useEffect(() => {
-    setProcesses(loadProcesses());
-    setUserJobs(loadUserJobs());
-    setUserClients(loadUserClients());
-  }, []);
 
   useEffect(() => {
     if (!toast) return;
@@ -40,20 +33,28 @@ export default function ProcessDetail({ params }: { params: Promise<{ id: string
     return () => clearTimeout(timer);
   }, [toast]);
 
+  // 消す前に1回確かめる。消した後は、この画面に残って知らせる
+  const [confirming, setConfirming] = useState(false);
+  const [removed, setRemoved] = useState<{ name: string; jobId: string } | null>(null);
+
   const process = processes.find((p) => p.id === id);
 
-  if (!process) {
+  if (!process && removed) {
     return (
       <div className="mx-auto max-w-2xl w-full px-6 py-12">
-        <p className="text-sm text-slate-500">読み込み中…</p>
+        <p className="text-sm text-slate-700 wrap-anywhere">工程「{removed.name}」を消しました。</p>
+        <Link href={`/job/${removed.jobId}`} className="mt-4 inline-block py-2 text-sm text-blue-700 underline">
+          案件詳細に戻る
+        </Link>
       </div>
     );
   }
+  if (!process) {
+    return <NotFoundOrLoading loaded={loaded} what="工程" />;
+  }
 
-  const allJobs = [...JOBS, ...userJobs];
-  const allClients = [...CLIENTS, ...userClients];
-  const job = allJobs.find((j) => j.id === process.jobId);
-  const client = job ? allClients.find((c) => c.id === job.clientId) : null;
+  const job = jobs.find((j) => j.id === process.jobId);
+  const client = job ? clients.find((c) => c.id === job.clientId) : null;
   const worker = WORKERS.find((w) => w.id === process.workerId);
   const machine = MACHINES.find((m) => m.id === process.machineId);
 
@@ -68,17 +69,24 @@ export default function ProcessDetail({ params }: { params: Promise<{ id: string
     (p) => p.machineId === process.machineId && p.id !== id && p.scheduledDate === process.scheduledDate
   );
 
-  const handleStart = () => {
-    setProcesses(updateProcessStatus(id, 'in_progress'));
-    setToast({ message: '工程を開始しました', variant: 'blue' });
-  };
-  const handleComplete = () => {
-    setProcesses(updateProcessStatus(id, 'completed'));
-    setToast({ message: '工程を完了しました', variant: 'green' });
-  };
-  const handleDelay = () => {
-    setProcesses(updateProcessStatus(id, 'delayed'));
-    setToast({ message: '遅延として報告しました', variant: 'red' });
+  // 欄の題は、この工程の予定日に合わせる（明日の工程で「今日の」と出さない）
+  const day =
+    process.scheduledDate === CURRENT_DATE
+      ? '今日'
+      : process.scheduledDate === TOMORROW
+      ? '明日'
+      : process.scheduledDate.slice(5).replace('-', '/');
+
+  const update = (status: ProcessStatus, message: string, variant: 'blue' | 'green' | 'red') =>
+    setToast(
+      updateProcessStatus(id, status) ? { message, variant } : { message: '保存できず、変わっていません', variant: 'red' }
+    );
+  const handleStart = () => update('in_progress', '工程を開始しました', 'blue');
+  const handleComplete = () => update('completed', '工程を完了しました', 'green');
+  const handleDelay = () => update('delayed', '遅延として報告しました', 'red');
+  const handleRemove = () => {
+    if (removeProcess(id)) setRemoved({ name: process.name, jobId: process.jobId });
+    else setToast({ message: '保存できず、消していません', variant: 'red' });
   };
 
   return (
@@ -94,20 +102,25 @@ export default function ProcessDetail({ params }: { params: Promise<{ id: string
       <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm mb-4">
         <div className="flex items-start justify-between gap-4 mb-1">
           <div className="min-w-0">
-            <p className="text-xs text-slate-500 mb-1">{client?.name}</p>
-            <h1 className="text-2xl font-semibold tracking-tight">{job?.name}</h1>
+            <p className="text-xs text-slate-500 mb-1 wrap-anywhere">{client?.name}</p>
+            <h1 className="text-2xl font-semibold tracking-tight wrap-anywhere">
+              <Link href={`/job/${process.jobId}`} title="案件詳細を開く" className="hover:text-blue-700 hover:underline transition-colors">
+                {job?.name}
+              </Link>
+            </h1>
           </div>
-          <div
-            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-medium shrink-0 ${STATUS_STYLES[process.status]} ${
-              process.status === 'in_progress' ? 'animate-pulse' : ''
-            }`}
-          >
-            <StatusIcon status={process.status} />
-            <span>{STATUS_LABEL[process.status]}</span>
+          <div className="flex flex-col sm:flex-row items-end sm:items-center gap-1.5 shrink-0">
+            <LateBadge process={process} />
+            <div
+              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-medium ${STATUS_STYLES[process.status]}`}
+            >
+              <StatusIcon status={process.status} />
+              <span>{STATUS_LABEL[process.status]}</span>
+            </div>
           </div>
         </div>
-        <p className="text-sm text-slate-600 mb-6">
-          工程{process.order}｜{process.name}
+        <p className="text-sm text-slate-600 mb-6 wrap-anywhere">
+          工程{process.order}｜{process.name}｜予定日 {process.scheduledDate}
         </p>
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6 text-sm">
@@ -117,7 +130,7 @@ export default function ProcessDetail({ params }: { params: Promise<{ id: string
           <InfoRow
             icon={<Clock className="w-3.5 h-3.5" />}
             label="実績時間"
-            value={process.actualMinutes ? `${process.actualMinutes}分` : '-'}
+            value={process.actualMinutes ? `${process.actualMinutes}分` : process.status === 'completed' ? '開始の記録なし' : '-'}
           />
         </div>
 
@@ -147,6 +160,41 @@ export default function ProcessDetail({ params }: { params: Promise<{ id: string
             />
           </div>
         </div>
+
+        <div className="border-t border-slate-200 mt-6 pt-4">
+          {confirming ? (
+            <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <p className="text-sm text-red-800 wrap-anywhere">
+                工程{process.order}「{process.name}」（予定日 {process.scheduledDate}）を消します。消した工程は元に戻せません。
+              </p>
+              <div className="flex gap-2 shrink-0">
+                <button
+                  autoFocus
+                  onClick={() => setConfirming(false)}
+                  className="px-4 py-2 text-sm text-slate-700 bg-white border border-slate-300 hover:border-slate-400 rounded-md transition-colors"
+                >
+                  やめる
+                </button>
+                <button
+                  onClick={handleRemove}
+                  className="px-4 py-2 text-sm font-medium bg-red-600 hover:bg-red-700 text-white rounded-md transition-colors shadow-sm"
+                >
+                  消す
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex justify-end">
+              <button
+                onClick={() => setConfirming(true)}
+                className="text-xs text-slate-600 border border-slate-300 hover:border-slate-400 hover:text-slate-900 rounded-md px-3 py-2.5 sm:py-1.5 flex items-center gap-1 shrink-0 transition-colors"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>この工程を消す</span>
+              </button>
+            </div>
+          )}
+        </div>
       </div>
 
       <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm mb-4">
@@ -175,17 +223,17 @@ export default function ProcessDetail({ params }: { params: Promise<{ id: string
                     {p.order}
                   </span>
                   <div className="flex-1 min-w-0">
-                    <p className={`text-sm truncate ${isCurrent ? 'font-semibold text-blue-900' : 'text-slate-800'}`}>
+                    <p className={`text-sm wrap-anywhere sm:truncate ${isCurrent ? 'font-semibold text-blue-900' : 'text-slate-800'}`}>
                       {p.name}
                     </p>
+                    <p className="text-xs text-slate-500">予定日 {p.scheduledDate}</p>
                   </div>
-                  <div
-                    className={`flex items-center gap-1 px-2 py-0.5 rounded border text-xs shrink-0 ${STATUS_STYLES[p.status]} ${
-                      p.status === 'in_progress' ? 'animate-pulse' : ''
-                    }`}
-                  >
-                    <StatusIcon status={p.status} small />
-                    <span>{STATUS_LABEL[p.status]}</span>
+                  <div className="flex flex-col sm:flex-row items-end sm:items-center gap-1 sm:gap-1.5 shrink-0">
+                    <LateBadge process={p} />
+                    <div className={`flex items-center gap-1 px-2 py-0.5 rounded border text-xs ${STATUS_STYLES[p.status]}`}>
+                      <StatusIcon status={p.status} small />
+                      <span>{STATUS_LABEL[p.status]}</span>
+                    </div>
                   </div>
                 </Link>
               </li>
@@ -195,13 +243,13 @@ export default function ProcessDetail({ params }: { params: Promise<{ id: string
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <SideCard icon={<User className="w-4 h-4" />} title={`${worker?.name} の今日の他担当`}>
+        <SideCard icon={<User className="w-4 h-4" />} title={`${worker?.name} の${day}の他担当`}>
           {workerOtherToday.length === 0 ? (
-            <p className="text-xs text-slate-400">他の担当なし</p>
+            <p className="text-xs text-slate-500">他の担当なし</p>
           ) : (
             <ul className="space-y-1.5">
               {workerOtherToday.map((p) => {
-                const j = allJobs.find((x) => x.id === p.jobId);
+                const j = jobs.find((x) => x.id === p.jobId);
                 return (
                   <li key={p.id}>
                     <Link
@@ -219,7 +267,7 @@ export default function ProcessDetail({ params }: { params: Promise<{ id: string
                             : 'bg-slate-300'
                         }`}
                       />
-                      <span className="truncate">
+                      <span className="wrap-anywhere sm:truncate">
                         {j?.name} · {p.name}
                       </span>
                     </Link>
@@ -230,13 +278,13 @@ export default function ProcessDetail({ params }: { params: Promise<{ id: string
           )}
         </SideCard>
 
-        <SideCard icon={<Cpu className="w-4 h-4" />} title={`${machine?.name} の今日の他予定`}>
+        <SideCard icon={<Cpu className="w-4 h-4" />} title={`${machine?.name} の${day}の他予定`}>
           {machineOtherToday.length === 0 ? (
-            <p className="text-xs text-slate-400">他の予定なし</p>
+            <p className="text-xs text-slate-500">他の予定なし</p>
           ) : (
             <ul className="space-y-1.5">
               {machineOtherToday.map((p) => {
-                const j = allJobs.find((x) => x.id === p.jobId);
+                const j = jobs.find((x) => x.id === p.jobId);
                 return (
                   <li key={p.id}>
                     <Link
@@ -254,7 +302,7 @@ export default function ProcessDetail({ params }: { params: Promise<{ id: string
                             : 'bg-slate-300'
                         }`}
                       />
-                      <span className="truncate">
+                      <span className="wrap-anywhere sm:truncate">
                         {j?.name} · {p.name}
                       </span>
                     </Link>
@@ -272,7 +320,7 @@ export default function ProcessDetail({ params }: { params: Promise<{ id: string
             toast.variant === 'blue'
               ? 'bg-blue-600 border-blue-700 text-white'
               : toast.variant === 'green'
-              ? 'bg-green-600 border-green-700 text-white'
+              ? 'bg-green-700 border-green-800 text-white'
               : 'bg-red-600 border-red-700 text-white'
           }`}
         >
@@ -333,14 +381,14 @@ function ActionButton({
 }) {
   const colors = {
     blue: 'bg-blue-600 hover:bg-blue-700 text-white',
-    green: 'bg-green-600 hover:bg-green-700 text-white',
+    green: 'bg-green-700 hover:bg-green-800 text-white',
     red: 'bg-red-600 hover:bg-red-700 text-white',
   };
   return (
     <button
       onClick={onClick}
       disabled={disabled}
-      className={`flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-lg text-sm font-medium transition-all shadow-sm hover:shadow disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed disabled:shadow-none ${!disabled ? colors[variant] : ''}`}
+      className={`flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-2.5 rounded-lg text-sm font-medium whitespace-nowrap transition-all shadow-sm hover:shadow disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed disabled:shadow-none ${!disabled ? colors[variant] : ''}`}
     >
       {icon}
       <span>{label}</span>

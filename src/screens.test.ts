@@ -1,0 +1,119 @@
+// 画面の部品のうち、組んだ HTML と書き方で決まる所。動かして見る所（焦点・ドラッグ・幅）はブラウザで確かめる
+import { readdirSync, readFileSync } from 'node:fs';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import ImportPage from '@/app/import/page';
+import { AddProcessForm } from '@/components/AddProcessForm';
+import LateBadge from '@/components/LateBadge';
+import ImportPreview from '@/components/ImportPreview';
+import NewJobModal from '@/components/NewJobModal';
+import { parseCsv } from '@/lib/csv';
+import { checkRows } from '@/lib/import-plan';
+import { CLIENTS, CURRENT_DATE, JOBS, PROCESSES, dayFromToday } from '@/lib/sample-data';
+
+const noop = () => {};
+const modal = renderToStaticMarkup(createElement(NewJobModal, { existingClients: CLIENTS, onClose: noop, onSave: () => true }));
+const addProcess = renderToStaticMarkup(createElement(AddProcessForm, { jobId: 'j1', order: 1, onSaved: noop, onCancel: noop }));
+const importPage = renderToStaticMarkup(createElement(ImportPage));
+
+describe('キーボードと読み上げ', () => {
+  it.each([
+    ['新規案件の窓', modal, 8],
+    ['工程の追加', addProcess, 5],
+  ])('%s：欄の名が、全部の入力と結ばれている', (_, html, count) => {
+    const ids = [...html.matchAll(/<(?:input|select)\b[^>]*>/g)].map(([tag]) => /\bid="([^"]+)"/.exec(tag)?.[1]);
+    expect(ids).toHaveLength(count);
+    expect(new Set(ids).size).toBe(count);
+    for (const id of ids) expect(html).toContain(`<label for="${id}"`);
+  });
+  it('窓に役割と名が在り、× は「閉じる」で見つかる', () => {
+    expect(modal).toMatch(/role="dialog"[^>]*aria-modal="true"/);
+    const titleId = /aria-labelledby="([^"]+)"/.exec(modal)?.[1];
+    expect(modal).toContain(`id="${titleId}"`);
+    expect(modal).toContain('aria-label="閉じる"');
+  });
+  it('CSV を選ぶ口は、見えんだけで Tab で止まる', () => {
+    const [input] = /<input type="file"[^>]*>/.exec(importPage)!;
+    expect(input).toContain('class="sr-only"');
+  });
+});
+
+describe('CSV の下見', () => {
+  const lines = [
+    '試験A,東西工業,10,2027-01-07,切断,1,旋盤A,田中,30,2026-12-24',
+    '試験A,東西工業,500,2027-01-07,旋盤,2,旋盤A,田中,30,2026-12-24',
+    '試験A,東西工業,10,来月,検品,3,とても長い名の五軸マシニングセンタ,田中,30,2026-12-24',
+  ];
+  const rows = checkRows(parseCsv(lines.join('\n')).lines, { jobs: JOBS, clients: CLIENTS, processes: PROCESSES });
+  const html = renderToStaticMarkup(createElement(ImportPreview, { rows }));
+  const cards = html.slice(html.indexOf('<ul'), html.indexOf('</ul>'));
+  const table = html.slice(html.indexOf('<table'));
+
+  it('表は1024px から。それより狭い画面は札で、誤りの訳を全部、折って出す', () => {
+    expect(html).toMatch(/<ul class="lg:hidden /);
+    expect(html).toMatch(/<div class="hidden lg:block /);
+    for (const part of [cards, table]) expect(part).toContain('wrap-anywhere">納期の日付が正しくない（例：2026-12-24） / 機械「とても長い名の五軸マシニングセンタ」未登録<');
+  });
+  it('取り込む値は、札にも表にも全部、切らずに出る。登録に無い客先は「新しい客先」と付く', () => {
+    const cells = ['客先と逆に書いた案件の長い名', '客先名を打ち間違えた東西工行', '7', '2027-01-08', '切断', '4', '旋盤A', '田中', '35', '2026-12-25'];
+    const text = [cells.join(','), cells.with(1, '東西工業').join(',')].join('\n');
+    const [typo, known] = checkRows(parseCsv(text).lines, { jobs: JOBS, clients: CLIENTS, processes: PROCESSES }).map((r) =>
+      renderToStaticMarkup(createElement(ImportPreview, { rows: [r] }))
+    );
+    for (const part of [typo.slice(0, typo.indexOf('</ul>')), typo.slice(typo.indexOf('<table'))]) {
+      for (const v of cells) expect(part).toContain(v);
+      expect(part).toContain('新しい客先');
+      expect(part).not.toContain('truncate');
+    }
+    expect(known).not.toContain('新しい客先');
+  });
+  it('読めない字には単位を付けない', () => {
+    const [row] = checkRows(parseCsv(lines[0].replace(',10,', ',"12,34",').replace(',30,', ',三十分,')).lines, { jobs: JOBS, clients: CLIENTS, processes: PROCESSES });
+    const out = renderToStaticMarkup(createElement(ImportPreview, { rows: [row] }));
+    expect(out).toContain('数量 12,34・予定 三十分・予定日');
+  });
+  it('予定日だけ違う同じ工程の知らせが、札にも表にも出る', () => {
+    const again = { ...rows[0], again: '登録済みの同じ工程（予定日 2026/12/25）とは別に足します' };
+    const out = renderToStaticMarkup(createElement(ImportPreview, { rows: [again] }));
+    for (const part of [out.slice(0, out.indexOf('</ul>')), out.slice(out.indexOf('<table'))]) expect(part).toContain(again.again);
+  });
+  it('数量と、使わない数量の知らせが、札にも表にも出る', () => {
+    expect(cards).toContain('数量 500個・予定 30分');
+    expect(table).toContain('>500</td>');
+    for (const part of [cards, table]) expect(part).toContain('数量 500個は使いません（1行目の10個で入れます）');
+  });
+});
+
+it('CSV の説明に、列の順が左から全部出る', () => {
+  expect(importPage).toContain('案件名・客先・数量・納期・工程名・順・機械・作業者・予定時間・予定日 の順');
+  expect(importPage).toContain('旋盤A・旋盤B・フライスC');
+});
+
+it('予定日を過ぎて終わっていない工程だけに「予定日超過」の札が付く', () => {
+  const badge = (status: 'pending' | 'delayed' | 'completed', scheduledDate: string) =>
+    renderToStaticMarkup(createElement(LateBadge, { process: { status, scheduledDate } }));
+  for (const status of ['pending', 'delayed'] as const) expect(badge(status, dayFromToday(-1))).toContain('予定日超過');
+  expect(badge('completed', dayFromToday(-1))).toBe('');
+  expect(badge('pending', CURRENT_DATE)).toBe('');
+});
+
+it('CSV の説明に、予定日は上書きできん事が出る', () => {
+  expect(importPage).toContain('登録してある工程の予定日は、ここでは変えられません');
+});
+
+describe('書き方', () => {
+  const files = readdirSync('src', { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.tsx'));
+  const having = (pattern: RegExp) => files.filter((f) => pattern.test(readFileSync(`src/${f}`, 'utf8')));
+  it('数の欄は、打った字のまま持つ（空にした時に 0 を残さない）', () => {
+    expect(files.length).toBeGreaterThan(5);
+    expect(having(/Number\(e\.target\.value\)/)).toEqual([]);
+  });
+  it('案件詳細と工程詳細は、工程の札の横に「予定日超過」を出す', () => {
+    expect(having(/<LateBadge process=/).map((f) => f.replaceAll('\\', '/')).sort()).toEqual(['app/job/[id]/page.tsx', 'app/process/[id]/page.tsx']);
+  });
+  it('全部消す resetAll は、押した所から直に呼ばない（1回確かめる）', () => expect(having(/onClick={resetAll}/)).toEqual([]));
+  it('札を点滅させない（底で字が読めなくなる）', () => expect(having(/animate-pulse/)).toEqual([]));
+  it('控えは store からだけ触る（保存を止めたブラウザで、画面ごと落ちん）', () => expect(having(/sessionStorage|localStorage/)).toEqual([]));
+  it('白い字の下の緑は、読める濃さにする', () => expect(having(/bg-green-600/)).toEqual([]));
+});

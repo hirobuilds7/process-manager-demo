@@ -1,0 +1,206 @@
+import { describe, expect, it } from 'vitest';
+import { decodeCsv, parseCsv } from './csv';
+import { EXCEL_SJIS } from './excel-sjis.fixture';
+import { checkColumns, checkRows, failedText, planImport, type Registered } from './import-plan';
+import { CLIENTS, JOBS, PROCESSES } from './sample-data';
+
+const HEAD = '案件名,客先,数量,納期,工程名,順,機械,作業者,予定時間,予定日';
+const A1 = '試験A,東西工業,10,2027-01-07,切断,1,旋盤A,田中,30,2026-12-24';
+const A2 = '試験A,東西工業,10,2027-01-07,旋盤,2,旋盤B,佐藤,60,2026-12-25';
+const B1 = '試験B,新しい客先,5,2027-01-08,切断,1,旋盤A,田中,30,2026-12-24';
+const sample: Registered = { jobs: JOBS, clients: CLIENTS, processes: PROCESSES };
+
+const check = (text: string, registered = sample) => checkRows(parseCsv(text).lines, registered);
+const run = (text: string, registered = sample, stamp = 1) => {
+  const plan = planImport(check(text, registered), registered, stamp);
+  const after: Registered = {
+    jobs: [...registered.jobs, ...plan.jobs],
+    clients: [...registered.clients, ...plan.clients],
+    processes: [...registered.processes, ...plan.processes],
+  };
+  return { plan, after };
+};
+
+describe('下見', () => {
+  it('Excel が書いた Shift_JIS の CSV が、そのまま全行通る', () => {
+    const rows = check(decodeCsv(EXCEL_SJIS)!);
+    expect(rows.map((r) => r.errors)).toEqual([[], []]);
+    expect(rows[0]).toMatchObject({ jobName: '試験ブラケット, 小', dueDate: '2027-01-07', scheduledDate: '2026-12-24' });
+  });
+  it('見出しの無い CSV でも、1行目を捨てない', () => {
+    expect(check(`${A1}\n${A2}`).map((r) => r.lineNum)).toEqual([1, 2]);
+    expect(check(`${HEAD}\n${A1}`).map((r) => r.lineNum)).toEqual([2]);
+    expect(check(HEAD)).toEqual([]);
+  });
+  it('見出しの無い CSV で、1行目の数と日付が全部おかしい時は、誤りとして出す', () => {
+    const [row] = check('試験,東西工業,十,,切断,一,旋盤A,田中,三十分,');
+    expect(row.lineNum).toBe(1);
+    expect(row.errors).toHaveLength(5);
+  });
+  it('見出しの名が少しちがっても、見出しと読む', () => {
+    expect(check(`品名,得意先,個数,納期,作業,順番,設備,担当,予定時間（分）,予定日\n${A1}`).map((r) => r.lineNum)).toEqual([2]);
+  });
+  it.each([
+    ['納期', A1.replace('2027-01-07', '2026-02-31'), '納期の日付'],
+    ['予定日', A1.replace('2026-12-24', '2026-13-45'), '予定日の日付'],
+    ['数量', A1.replace(',10,', ',Infinity,'), '数量「Infinity」は読めません'],
+    ['工程順', A1.replace('切断,1,', '切断,1.5,'), '工程順「1.5」は読めません'],
+    ['予定時間', A1.replace(',30,', ',0,'), '予定時間「0」は読めません'],
+    ['数量（空）', A1.replace(',10,', ',,'), '数量なし'],
+    ['機械', A1.replace('旋盤A', '旋盤Z'), '機械「旋盤Z」未登録'],
+  ])('%s がおかしい行を止める', (_, line, message) => {
+    const [row] = check(line);
+    expect(row.errors).toHaveLength(1);
+    expect(row.errors[0]).toContain(message);
+    expect(planImport([row], sample, 1).processes).toEqual([]);
+  });
+});
+
+describe('Excel の桁区切りと全角の数', () => {
+  const put = (quantity: string, estimated = '30') => A1.replace(',10,', `,${quantity},`).replace(',30,', `,${estimated},`);
+  it('「1,200」と「１００」を、その数で取り込む', () => {
+    const { plan } = run(put('"1,200"', '１００'));
+    expect(plan.jobs[0].quantity).toBe(1200);
+    expect(plan.processes[0].estimatedMinutes).toBe(100);
+  });
+  it('1200 と「1,200」は同じ数と見る（数量の食い違いにも、二重の取り込みにもしない）', () => {
+    const rows = check(`${put('1200')}\n${put('"1,200"')}`);
+    expect(rows.map((r) => [r.quantity, r.errors, r.notes, r.skip])).toEqual([['1200', [], [], null], ['1200', [], [], 'same']]);
+  });
+  it.each(['1,20', '1.200', '12,34'])('「%s」は違う数で入れず、読めんかった字を訳に出す', (text) => {
+    const [ok, bad] = check(`${A2}\n${put(`"${text}"`)}`);
+    expect(ok.errors).toEqual([]);
+    expect(bad).toMatchObject({ lineNum: 2, quantity: text, errors: [`数量「${text}」は読めません（1以上の整数で。例：1200）`] });
+    expect(planImport([bad], sample, 1).jobs).toEqual([]);
+  });
+});
+
+describe('予定日だけ動かした行', () => {
+  const after = run(`${HEAD}\n${A1}\n${A2}`).after;
+  const moved = A2.replace('2026-12-25', '2026-12-28');
+  it('登録済みの同じ工程とは別に足す事を知らせる（行は入れる）', () => {
+    const rows = check(`${HEAD}\n${A1}\n${moved}`, after);
+    expect(rows.map((r) => [r.skip, r.notes, r.again])).toEqual([['registered', [], null], [null, [], '登録済みの同じ工程（予定日 2026/12/25）とは別に足します']]);
+    expect(planImport(rows, after, 2).processes).toHaveLength(1);
+  });
+  it('予定日が同じ行・順の違う行・まだ登録に無い案件では、出さない', () => {
+    expect(check(`${HEAD}\n${A1}\n${A2}\n${moved.replace('旋盤,2,', '旋盤,3,')}\n${B1}`, after).map((r) => r.again)).toEqual([null, null, null, null]);
+    expect(check(`${HEAD}\n${A2}\n${moved}`).map((r) => r.again)).toEqual([null, null]);
+  });
+});
+
+describe('誤りの行の知らせ', () => {
+  const bad = (n: number) => Array.from({ length: n }, () => A1.replace(',10,', ',"1,20",'));
+  it('入れんかった行の数と行番号を出す。5行を超えたら「など」、無ければ空', () => {
+    expect(failedText(check([HEAD, A1, ...bad(2)].join('\n')))).toBe('3・4行目の2行は、エラーのため入れていません。CSV を直して、もう一度選んでください（取り込み済みの行は飛ばします）');
+    expect(failedText(check([HEAD, ...bad(7)].join('\n')))).toContain('2・3・4・5・6行目など7行は、');
+    expect(failedText(check(`${HEAD}\n${A1}`))).toBe('');
+  });
+  it('予定時間は分、工程順は1からの数と分かる例を出す', () => {
+    const [row] = check(A1.replace('切断,1,', '切断,一,').replace(',30,', ',1.5,'));
+    expect(row.errors).toEqual(['工程順「一」は読めません（1以上の整数で。例：1）', '予定時間「1.5」は読めません（分を、1以上の整数で。例：90）']);
+  });
+});
+
+describe('取り込み', () => {
+  it('同じ案件の行を1つの案件にまとめ、入れた案件の id を返す（完了の表示から開く先）', () => {
+    const { plan } = run([HEAD, A1, A2, B1].join('\n'));
+    expect(plan.jobs.map((j) => j.name)).toEqual(['試験A', '試験B']);
+    expect(plan.clients.map((c) => c.name)).toEqual(['新しい客先']);
+    expect(plan.processes).toHaveLength(3);
+    expect(plan.touched.map((t) => t.id)).toEqual(plan.jobs.map((j) => j.id));
+    expect(plan.processes.every((p) => plan.jobs.some((j) => j.id === p.jobId))).toBe(true);
+  });
+  it('同じ CSV の2回目は、全部「登録済み」で何も増えない（新しい客先の案件も）', () => {
+    const csv = [HEAD, A1, A2, B1].join('\n');
+    const { after } = run(csv);
+    expect(check(csv, after).map((r) => r.skip)).toEqual(['registered', 'registered', 'registered']);
+    expect(run(csv, after, 2).plan).toEqual({ clients: [], jobs: [], processes: [], touched: [] });
+  });
+  it('2回目に増えた行だけを、前からの案件に足す', () => {
+    const { after } = run(`${HEAD}\n${A1}`);
+    const { plan } = run([HEAD, A1, A2].join('\n'), after, 2);
+    expect(plan.jobs).toEqual([]);
+    expect(plan.processes.map((p) => p.name)).toEqual(['旋盤']);
+    expect(plan.touched[0].id).toBe(after.jobs.at(-1)!.id);
+  });
+  it('1つのファイルの中の同じ行は、2つ目から飛ばす。機械がちがう行は別の工程', () => {
+    expect(check([HEAD, A1, A1, A1.replace('旋盤A', '旋盤B')].join('\n')).map((r) => r.skip)).toEqual([null, 'same', null]);
+  });
+});
+
+describe('列の順の確かめ', () => {
+  const columns = (text: string) => checkColumns(parseCsv(text).lines);
+  const swap = (line: string, a: number, b: number) => {
+    const cells = line.split(',');
+    [cells[a], cells[b]] = [cells[b], cells[a]];
+    return cells.join(',');
+  };
+  it('納期と予定日が逆の CSV は、行だけ見ると「OK」になるので、見出しで止める', () => {
+    const csv = `${swap(HEAD, 3, 9)}\n${swap(A1, 3, 9)}`;
+    expect(check(csv).map((r) => r.errors)).toEqual([[]]);
+    expect(columns(csv).stop).toContain('4列目は「納期」の列ですが、見出しが「予定日」になっています');
+  });
+  it.each([
+    ['案件名と客先が逆', swap(HEAD, 0, 1), '1列目は「案件名」'],
+    ['数量と予定時間が逆', swap(HEAD, 2, 8), '3列目は「数量」'],
+    ['片方だけ、知らない名', swap(HEAD, 3, 9).replace('予定日', '着工'), '10列目は「予定日」'],
+    ['左に番号の列が増えた', `No,${HEAD}`, '2列目は「客先」'],
+    ['客先の列が無い', HEAD.replace('客先,', ''), '2列目は「客先」'],
+    ['全部の列が動いて、数の列に数の名が無い', '数量,納期,案件名,客先,順,工程名,予定時間,予定日,機械,作業者', '1列目は「案件名」'],
+  ])('%s CSV を止め、正しい順を知らせる', (_, head, message) => {
+    const { stop } = columns(`${head}\n${A1}`);
+    expect(stop).toContain(message);
+    expect(stop).toContain('案件名・客先・数量・納期・工程名・順・機械・作業者・予定時間・予定日 の順');
+  });
+  it.each([HEAD, '品名,得意先,個数,納期,作業,順番,設備,担当,予定時間（分）,予定日', '案件名,客先,数量,客先納期,工程名,工程順,機械名,担当者,所要時間,着手日'])('順が合っている見出しは、名が少し違っても黙って通す（%s）', (head) => {
+    expect(columns(`${head}\n${A1}`)).toEqual({ stop: '', note: '' });
+  });
+  it('見出しの無い CSV と、空のファイルは止めない', () => {
+    for (const text of [A1, '試験,東西工業,十,,切断,一,旋盤A,田中,三十分,', '']) expect(columns(text)).toEqual({ stop: '', note: '' });
+  });
+  it('知らない名の見出しは、どの列として読むかを出す。両方とも知らない名で逆でも、黙っては通さない', () => {
+    const { stop, note } = columns(`${HEAD.replace('納期', '着工').replace('予定日', '引渡し')}\n${A1}`);
+    expect(stop).toBe('');
+    expect(note).toContain('「着工」は「納期」、「引渡し」は「予定日」の列として読みます');
+  });
+  it('11列目より右は、使わない事を出す（空なら出さない）', () => {
+    expect(columns(`${HEAD},備考\n${A1},急ぎ`)).toEqual({ stop: '', note: '左から10列だけを読みます。11列目より右の値は使いません。' });
+    expect(columns(`${HEAD},,\n${A1},,`).note).toBe('');
+  });
+  it.each(['\t', ';'])('カンマで区切っていないファイル（%j）は、保存のし直し方を出す', (mark) => {
+    expect(columns(`${HEAD}\n${A1}`.replaceAll(',', mark)).stop).toContain('カンマで区切られていません');
+  });
+});
+
+describe('使わない値を黙って捨てない', () => {
+  const quantity = (line: string, n: number) => line.replace(',10,', `,${n},`);
+  it('同じ案件で数量がちがう行は、使わない数量を知らせる', () => {
+    const csv = [HEAD, A1, quantity(A2, 500)].join('\n');
+    expect(check(csv).map((r) => r.notes)).toEqual([[], ['数量 500個は使いません（2行目の10個で入れます）']]);
+    expect(run(csv).plan.jobs[0].quantity).toBe(10);
+  });
+  it('数量だけ違う同じ工程は、1つだけ入れる。使わない数量は知らせる', () => {
+    const csv = [HEAD, A1, quantity(A1, 20)].join('\n');
+    expect(check(csv).map((r) => [r.skip, r.notes])).toEqual([[null, []], ['same', ['数量 20個は使いません（2行目の10個で入れます）']]]);
+    expect(run(csv).plan.processes).toHaveLength(1);
+  });
+  it('入れない行（誤りの行）の数量は、比べる元にしない', () => {
+    const bad = quantity(A1, 7).replace('旋盤A', '旋盤Z');
+    expect(check([HEAD, bad, A1].join('\n')).map((r) => r.notes)).toEqual([[], []]);
+  });
+  it('登録済みの案件と数量がちがう行も知らせる', () => {
+    const [job] = JOBS;
+    const [row] = check(`${job.name},東西工業,999,${job.dueDate},追加の検品,9,旋盤A,田中,30,2026-12-24`);
+    expect(row).toMatchObject({ errors: [], skip: null, notes: ['数量 999個は使いません（登録済みの100個のまま）'] });
+  });
+  it('登録済みで飛ばす行の、機械・作業者・予定時間のちがいも知らせる', () => {
+    const { after } = run(`${HEAD}\n${A1}`);
+    const [same, moved] = check([A1, A1.replace('旋盤A,田中,30', '旋盤B,佐藤,45')].join('\n'), after);
+    expect(same).toMatchObject({ skip: 'registered', notes: [] });
+    expect(moved).toMatchObject({ skip: 'registered', notes: ['機械・作業者・予定時間が登録と違います（登録のまま変えません）'] });
+  });
+  it('数量が同じなら、何も出さない', () => {
+    expect(check([HEAD, A1, A2, B1].join('\n')).flatMap((r) => r.notes)).toEqual([]);
+  });
+});

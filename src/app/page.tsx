@@ -1,9 +1,11 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
-import { loadProcesses, resetProcesses, loadUserJobs, addJobWithProcesses, loadUserClients, addClient } from '@/lib/store';
-import { JOBS, CLIENTS, WORKERS, MACHINES, CURRENT_DATE, PROCESSES } from '@/lib/sample-data';
+import { useStore, addEntries, resetAll } from '@/lib/store';
+import { WORKERS, MACHINES, CURRENT_DATE, CURRENT_WEEKDAY, TOMORROW } from '@/lib/sample-data';
+import { countByStatus, jobsNotToday, onDay, overdue } from '@/lib/summary';
 import type { Process, ProcessStatus, Job, Client } from '@/lib/types';
+import NewJobModal from '@/components/NewJobModal';
 import {
   AlertTriangle,
   Clock,
@@ -13,7 +15,6 @@ import {
   ChevronRight,
   Package,
   Plus,
-  X,
   Upload,
 } from 'lucide-react';
 
@@ -39,26 +40,16 @@ const iconFor = (status: ProcessStatus) => {
 };
 
 export default function Home() {
-  const [processes, setProcesses] = useState<Process[]>([]);
-  const [userJobs, setUserJobs] = useState<Job[]>([]);
-  const [userClients, setUserClients] = useState<Client[]>([]);
+  const { loaded, processes, jobs, clients, resets } = useStore();
   const [showModal, setShowModal] = useState(false);
+  const [resetting, setResetting] = useState(false); // 全部消す前に1回確かめる
 
-  useEffect(() => {
-    setProcesses(loadProcesses());
-    setUserJobs(loadUserJobs());
-    setUserClients(loadUserClients());
-  }, []);
-
-  const todayProcesses = processes.filter((p) => p.scheduledDate === CURRENT_DATE);
-  const allJobs = [...JOBS, ...userJobs];
-  const allClients = [...CLIENTS, ...userClients];
-  const jobsMap = new Map(allJobs.map((j) => [j.id, j]));
-  const clientsMap = new Map(allClients.map((c) => [c.id, c]));
-
-  const delayedCount = todayProcesses.filter((p) => p.status === 'delayed').length;
-  const inProgressCount = todayProcesses.filter((p) => p.status === 'in_progress').length;
-  const completedCount = todayProcesses.filter((p) => p.status === 'completed').length;
+  const todayProcesses = onDay(processes, CURRENT_DATE);
+  const jobsMap = new Map(jobs.map((j) => [j.id, j]));
+  const clientsMap = new Map(clients.map((c) => [c.id, c]));
+  const today = countByStatus(todayProcesses);
+  const { late, later } = jobsNotToday(jobs, processes, CURRENT_DATE);
+  const overdueCount = overdue(processes, CURRENT_DATE).length;
 
   const jobIdsToday = Array.from(new Set(todayProcesses.map((p) => p.jobId)));
   const groupedJobs = jobIdsToday
@@ -69,113 +60,173 @@ export default function Home() {
       const jobProcesses = todayProcesses
         .filter((p) => p.jobId === jobId)
         .sort((a, b) => a.order - b.order);
-      return { job, client, processes: jobProcesses };
+      const all = processes.filter((p) => p.jobId === jobId);
+      return { job, client, processes: jobProcesses, whole: countByStatus(all), late: overdue(all, CURRENT_DATE).length };
     })
-    .filter((x): x is { job: Job; client: Client | undefined; processes: Process[] } => x !== null)
+    .filter((x): x is NonNullable<typeof x> => x !== null)
     .sort((a, b) => a.job.dueDate.localeCompare(b.job.dueDate));
 
   return (
-    <div className="mx-auto max-w-6xl w-full px-6 py-8">
-      <div className="mb-6 flex items-start justify-between gap-4">
+    <div className="mx-auto max-w-6xl w-full px-6 py-6 sm:py-8">
+      <div className="mb-4 sm:mb-6 flex flex-col sm:flex-row sm:items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold">今日の工程</h1>
-          <p className="text-sm text-slate-500 mt-1">{CURRENT_DATE}（月）｜ サンプル製作所</p>
+          <p className="text-sm text-slate-500 mt-1">{loaded && `${CURRENT_DATE}（${CURRENT_WEEKDAY}）｜ `}サンプル製作所</p>
+          <p className="text-sm text-slate-500">数と工程は今日の分です。<span className="hidden sm:inline">ほかの日の案件は下に、案件の全工程は「案件詳細」にあります。</span></p>
         </div>
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0 whitespace-nowrap">
           <button
             onClick={() => setShowModal(true)}
-            className="text-xs bg-blue-600 hover:bg-blue-700 text-white rounded-md px-3 py-1.5 flex items-center gap-1 transition-colors shadow-sm"
+            className="text-xs bg-blue-600 hover:bg-blue-700 text-white rounded-md px-3 py-2.5 sm:py-1.5 flex items-center gap-1 transition-colors shadow-sm"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>新規案件</span>
           </button>
           <Link
             href="/import"
-            className="text-xs text-slate-600 border border-slate-300 hover:border-slate-400 hover:text-slate-900 rounded-md px-3 py-1.5 flex items-center gap-1 transition-colors"
+            className="text-xs text-slate-600 border border-slate-300 hover:border-slate-400 hover:text-slate-900 rounded-md px-3 py-2.5 sm:py-1.5 flex items-center gap-1 transition-colors"
             title="CSVから案件+工程を一括取り込み"
           >
             <Upload className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">CSV取り込み</span>
+            <span>CSV取り込み</span>
           </Link>
           <button
-            onClick={() => {
-              resetProcesses();
-              setProcesses(PROCESSES);
-              setUserJobs([]);
-            }}
-            className="text-xs text-slate-500 hover:text-slate-700 border border-slate-300 hover:border-slate-400 rounded-md px-3 py-1.5 flex items-center gap-1 transition-colors"
-            title="操作した進捗と追加した案件を初期状態に戻す（デモ用）"
+            onClick={() => setResetting(true)}
+            className="text-xs text-slate-500 hover:text-slate-700 border border-slate-300 hover:border-slate-400 rounded-md px-3 py-2.5 sm:py-1.5 flex items-center gap-1 transition-colors"
+            title="操作した進捗と、追加した案件・客先を消して、最初の見本に戻す（デモ用）"
           >
             <RotateCcw className="w-3.5 h-3.5" />
-            <span>リセット</span>
+            <span>見本に戻す</span>
           </button>
         </div>
       </div>
 
+      {resetting && (
+        <div className="mb-4 sm:mb-6 rounded-xl border border-red-200 bg-red-50 px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shadow-sm">
+          <p className="text-sm text-red-800">
+            追加した案件・取り込んだ CSV・押した進捗を全部消して、最初の見本に戻します。消した物は元に戻せません。
+          </p>
+          <div className="flex gap-2 shrink-0">
+            <button
+              autoFocus
+              onClick={() => setResetting(false)}
+              className="px-4 py-2 text-sm text-slate-700 bg-white border border-slate-300 hover:border-slate-400 rounded-md transition-colors"
+            >
+              やめる
+            </button>
+            <button
+              onClick={() => {
+                resetAll();
+                setResetting(false);
+              }}
+              className="px-4 py-2 text-sm font-medium bg-red-600 hover:bg-red-700 text-white rounded-md transition-colors shadow-sm"
+            >
+              全部消して戻す
+            </button>
+          </div>
+        </div>
+      )}
+
       {showModal && (
         <NewJobModal
-          existingClients={allClients}
+          existingClients={clients}
           onClose={() => setShowModal(false)}
-          onSave={(job, procs, newClient) => {
-            if (newClient) addClient(newClient);
-            addJobWithProcesses(job, procs);
-            setProcesses(loadProcesses());
-            setUserJobs(loadUserJobs());
-            setUserClients(loadUserClients());
-            setShowModal(false);
+          onSave={({ client, job, process }) => {
+            const saved = addEntries({ clients: client ? [client] : [], jobs: [job], processes: [process] });
+            if (saved) setShowModal(false);
+            return saved;
           }}
         />
       )}
 
-      {delayedCount > 0 && (
-        <div className="mb-6 rounded-xl border border-red-200 bg-red-50 px-4 py-3 flex items-center gap-2 text-red-800 shadow-sm">
+      {(today.delayed > 0 || overdueCount > 0) && (
+        <div className="mb-4 sm:mb-6 rounded-xl border border-red-200 bg-red-50 px-4 py-3 flex items-center gap-2 text-red-800 shadow-sm">
           <AlertTriangle className="w-5 h-5 shrink-0" />
-          <p className="text-sm font-medium">
-            遅延 {delayedCount} 件あり — 該当案件は自動で開いています
-          </p>
+          <div className="text-sm font-medium">
+            {today.delayed > 0 && (
+              <p>
+                今日の遅延が {today.delayed}件あります<span className="hidden sm:inline">（その案件は、下で開いてあります）</span>
+              </p>
+            )}
+            {overdueCount > 0 && (
+              <p>
+                <Link href="/dashboard" className="underline underline-offset-2 hover:text-red-950">
+                  予定日を過ぎた工程が {overdueCount}件あります<span className="whitespace-nowrap">（どれか見る →）</span>
+                </Link>
+              </p>
+            )}
+          </div>
         </div>
       )}
 
-      <div className="grid grid-cols-3 gap-4 mb-6">
-        <StatCard label="進行中" value={inProgressCount} color="blue" />
-        <StatCard label="完了" value={completedCount} color="green" />
-        <StatCard label="遅延" value={delayedCount} color="red" />
+      <div className="grid grid-cols-3 gap-3 sm:gap-4 mb-4 sm:mb-6">
+        <StatCard label="進行中" value={today.in_progress} color="blue" />
+        <StatCard label="完了" value={today.completed} color="green" />
+        <StatCard label="遅延" value={today.delayed} color="red" />
       </div>
 
       <div className="space-y-3">
         {groupedJobs.length === 0 && (
           <div className="bg-white rounded-xl border border-slate-200 px-4 py-8 text-center text-sm text-slate-500 shadow-sm">
-            今日の工程データはまだ読み込まれていません…
+            {loaded ? '今日の工程はありません。' : '読み込んでいます…'}
           </div>
         )}
-        {groupedJobs.map(({ job, client, processes: jobProcesses }) => (
-          <JobGroup key={job.id} job={job} client={client} processes={jobProcesses} />
+        {groupedJobs.map(({ job, client, processes: jobProcesses, whole, late }) => (
+          // リセットで開閉も最初の形に戻すため、key に回数を入れる
+          <JobGroup key={`${resets}-${job.id}`} job={job} client={client} processes={jobProcesses} whole={whole} late={late} />
         ))}
       </div>
+
+      {loaded && late.length > 0 && (
+        <JobLinks
+          title="予定日を過ぎた案件"
+          note="今日より前の予定で、終わっていない工程が残っています。"
+          items={late}
+          clients={clientsMap}
+        />
+      )}
+      {loaded && later.length > 0 && (
+        <JobLinks
+          title="これからの案件"
+          note="明日から始まる案件と、工程がまだ無い案件です。"
+          items={later}
+          clients={clientsMap}
+        />
+      )}
     </div>
   );
 }
 
-function JobGroup({
-  job,
-  client,
-  processes,
+function JobLinks({
+  title,
+  note,
+  items,
+  clients,
 }: {
-  job: Job;
-  client: Client | undefined;
-  processes: Process[];
+  title: string;
+  note: string;
+  items: ReturnType<typeof jobsNotToday>['late'];
+  clients: Map<string, Client>;
 }) {
-  const delayed = processes.filter((p) => p.status === 'delayed').length;
-  const inProgress = processes.filter((p) => p.status === 'in_progress').length;
-  const completed = processes.filter((p) => p.status === 'completed').length;
-  const pending = processes.filter((p) => p.status === 'pending').length;
+  return (
+    <section className="mt-6 sm:mt-8">
+      <h2 className="text-lg font-semibold">{title}</h2>
+      <p className="text-sm text-slate-500 mb-3">{note}</p>
+      <div className="space-y-3">
+        {items.map(({ job, processes, day }) => (
+          <JobLink key={job.id} job={job} client={clients.get(job.clientId)} whole={countByStatus(processes)} day={day} />
+        ))}
+      </div>
+    </section>
+  );
+}
 
-  const workersMap = new Map(WORKERS.map((w) => [w.id, w]));
-  const machinesMap = new Map(MACHINES.map((m) => [m.id, m]));
+type Whole = ReturnType<typeof countByStatus>;
 
-  const [open, setOpen] = useState(delayed > 0 || inProgress > 0);
+const wholeText = (whole: Whole) => `全工程 ${whole.completed}/${whole.total} 完了`;
 
-  const dueDateStr = job.dueDate.slice(5).replace('-', '/');
+// スマホでは、全工程の数を札の横に出す（ここに入れると、案件ごとに1行増える）
+function JobTitle({ job, client, whole }: { job: Job; client: Client | undefined; whole: Whole }) {
   const daysUntilDue = Math.ceil(
     (new Date(job.dueDate).getTime() - new Date(CURRENT_DATE).getTime()) / 86400000
   );
@@ -188,9 +239,66 @@ function JobGroup({
       ? '本日'
       : `あと${daysUntilDue}日`;
 
-  const totalCount = processes.length;
-  const progressPercent =
-    totalCount === 0 ? 0 : Math.round((completed / totalCount) * 100);
+  return (
+    <div className="flex-1 min-w-0">
+      <p className="text-sm font-semibold wrap-anywhere sm:truncate">
+        {client?.name} / {job.name}
+      </p>
+      <div className="text-xs text-slate-500 mt-0.5 flex items-center gap-2 flex-wrap">
+        <span>数量 {job.quantity}個</span>
+        <span className="hidden sm:inline text-slate-300">·</span>
+        <span>納期 {monthDay(job.dueDate)}</span>
+        <Badge color={dueColor}>{dueLabel}</Badge>
+        {whole.total > 0 && <span className="hidden sm:inline">{wholeText(whole)}</span>}
+      </div>
+    </div>
+  );
+}
+
+// 今日の工程が無い案件。中は開かず、案件詳細へ行く。day は、終わっていない工程のいちばん早い日（工程が無ければ null）
+function JobLink({ job, client, whole, day }: { job: Job; client: Client | undefined; whole: Whole; day: string | null }) {
+  const isLate = day !== null && day < CURRENT_DATE;
+  const label =
+    day === null ? '工程なし' : isLate ? `予定日 ${monthDay(day)}` : `${day === TOMORROW ? '明日' : monthDay(day)}から`;
+
+  return (
+    <Link
+      href={`/job/${job.id}`}
+      className="w-full flex items-center gap-3 px-4 py-3 rounded-xl border border-slate-200 bg-white shadow-sm hover:bg-slate-50/70 transition-colors"
+    >
+      <Package className="hidden sm:block w-4 h-4 text-slate-400 shrink-0" />
+      <JobTitle job={job} client={client} whole={whole} />
+      <div className="shrink-0 flex flex-col sm:flex-row items-end sm:items-center gap-1 sm:gap-1.5 text-xs">
+        {whole.delayed > 0 && <Badge color="red">遅延 {whole.delayed}</Badge>}
+        <Badge color={isLate ? 'red' : 'slate'}>{label}</Badge>
+      </div>
+      <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+    </Link>
+  );
+}
+
+function JobGroup({
+  job,
+  client,
+  processes,
+  whole,
+  late,
+}: {
+  job: Job;
+  client: Client | undefined;
+  processes: Process[]; // 今日の分
+  whole: Whole; // 案件の全工程の数
+  late: number; // 予定日を過ぎて、終わっていない工程の数（下の一覧は今日の分だけなので、ここで知らせる）
+}) {
+  const { delayed, in_progress: inProgress, completed, pending } = countByStatus(processes);
+
+  const workersMap = new Map(WORKERS.map((w) => [w.id, w]));
+  const machinesMap = new Map(MACHINES.map((m) => [m.id, m]));
+
+  const [open, setOpen] = useState(delayed > 0 || inProgress > 0);
+
+  // バーは案件の全工程で割る（ダッシュボードの「1/3」と同じ数）
+  const progressPercent = Math.round((whole.completed / whole.total) * 100);
 
   return (
     <div
@@ -200,36 +308,24 @@ function JobGroup({
     >
       <button
         onClick={() => setOpen(!open)}
+        aria-expanded={open}
         className="w-full flex items-center gap-3 px-4 py-3 hover:bg-slate-50/70 transition-colors text-left"
       >
         <ChevronRight
           className={`w-4 h-4 text-slate-400 shrink-0 transition-transform ${open ? 'rotate-90' : ''}`}
         />
         <Package className="w-4 h-4 text-slate-400 shrink-0" />
-        <div className="flex-1 min-w-0">
-          <p className="text-sm font-semibold truncate">
-            {client?.name} / {job.name}
-          </p>
-          <div className="text-xs text-slate-500 mt-0.5 flex items-center gap-2 flex-wrap">
-            <span>数量 {job.quantity}個</span>
-            <span className="text-slate-300">·</span>
-            <span>納期 {dueDateStr}</span>
-            <Badge color={dueColor}>{dueLabel}</Badge>
-          </div>
-        </div>
-        <div className="flex items-center gap-1.5 shrink-0 text-xs">
-          {delayed > 0 && (
-            <Badge color="red" pulse>
-              遅延 {delayed}
-            </Badge>
-          )}
-          {inProgress > 0 && (
-            <Badge color="blue" pulse>
-              進行 {inProgress}
-            </Badge>
-          )}
+        <div className="flex-1 min-w-0 flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-3">
+        <JobTitle job={job} client={client} whole={whole} />
+        <div className="flex flex-wrap items-center gap-1.5 sm:shrink-0 text-xs">
+          {late > 0 && <Badge color="red">予定日超過 {late}</Badge>}
+          {whole.delayed > delayed && <Badge color="red">ほかの日の遅延 {whole.delayed - delayed}</Badge>}
+          {delayed > 0 && <Badge color="red">遅延 {delayed}</Badge>}
+          {inProgress > 0 && <Badge color="blue">進行 {inProgress}</Badge>}
           {completed > 0 && <Badge color="green">完了 {completed}</Badge>}
           {pending > 0 && <Badge color="slate">予定 {pending}</Badge>}
+          <span className="sm:hidden text-slate-500">{wholeText(whole)}</span>
+        </div>
         </div>
       </button>
 
@@ -251,33 +347,31 @@ function JobGroup({
               <Link
                 key={p.id}
                 href={`/process/${p.id}`}
-                className="group flex items-center gap-4 px-4 py-2.5 pl-11 hover:bg-blue-50/40 transition-colors"
+                className="group flex items-center gap-3 sm:gap-4 px-4 py-2 sm:py-2.5 sm:pl-11 hover:bg-blue-50/40 transition-colors"
               >
                 <div
-                  className={`flex items-center gap-1.5 px-2 py-1 rounded border text-xs font-medium shrink-0 ${STATUS_STYLES[p.status]} ${
-                    p.status === 'in_progress' ? 'animate-pulse' : ''
-                  }`}
+                  className={`min-w-[4.875rem] flex items-center gap-1.5 px-2 py-1 rounded border text-xs font-medium shrink-0 ${STATUS_STYLES[p.status]}`}
                 >
                   {iconFor(p.status)}
                   <span>{STATUS_LABEL[p.status]}</span>
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm text-slate-800 truncate group-hover:text-blue-700 transition-colors">
+                  <p className="text-sm text-slate-800 wrap-anywhere sm:truncate group-hover:text-blue-700 transition-colors">
                     工程{p.order}｜{p.name}
                   </p>
-                  <p className="text-xs text-slate-400 mt-0.5">予定 {p.estimatedMinutes}分</p>
+                  <p className="text-xs text-slate-500 mt-0.5">予定 {p.estimatedMinutes}分</p>
                 </div>
                 <div className="text-right text-xs text-slate-600 shrink-0">
                   <p className="font-medium">{worker?.name}</p>
-                  <p className="text-slate-400">{machine?.name}</p>
+                  <p className="text-slate-500">{machine?.name}</p>
                 </div>
               </Link>
             );
           })}
-          <div className="px-4 py-2 pl-11 bg-slate-50/60">
+          <div className="px-4 py-1 sm:py-2 sm:pl-11 bg-slate-50/60">
             <Link
               href={`/job/${job.id}`}
-              className="text-xs text-blue-600 hover:text-blue-800 hover:underline transition-colors"
+              className="inline-block py-1.5 text-xs text-blue-600 hover:text-blue-800 hover:underline transition-colors"
             >
               案件詳細を開く（工程の追加ができます）→
             </Link>
@@ -288,13 +382,13 @@ function JobGroup({
   );
 }
 
+const monthDay = (iso: string) => iso.slice(5).replace('-', '/');
+
 function Badge({
   color,
-  pulse,
   children,
 }: {
   color: 'blue' | 'green' | 'red' | 'orange' | 'slate';
-  pulse?: boolean;
   children: React.ReactNode;
 }) {
   const colorMap = {
@@ -306,232 +400,10 @@ function Badge({
   };
   return (
     <span
-      className={`inline-flex items-center px-1.5 py-0.5 rounded border text-[11px] font-medium ${colorMap[color]} ${
-        pulse ? 'animate-pulse' : ''
-      }`}
+      className={`inline-flex items-center px-1.5 py-0.5 rounded border text-xs font-medium ${colorMap[color]}`}
     >
       {children}
     </span>
-  );
-}
-
-function NewJobModal({
-  existingClients,
-  onClose,
-  onSave,
-}: {
-  existingClients: Client[];
-  onClose: () => void;
-  onSave: (job: Job, procs: Process[], newClient?: Client) => void;
-}) {
-  const [clientSelection, setClientSelection] = useState(existingClients[0]?.id ?? '__new__');
-  const [newClientName, setNewClientName] = useState('');
-  const [jobName, setJobName] = useState('');
-  const [quantity, setQuantity] = useState(50);
-  const [dueDate, setDueDate] = useState('2026-07-15');
-  const [processName, setProcessName] = useState('材料切断');
-  const [machineId, setMachineId] = useState(MACHINES[0].id);
-  const [workerId, setWorkerId] = useState(WORKERS[0].id);
-  const [estimated, setEstimated] = useState(60);
-
-  const isNewClient = clientSelection === '__new__';
-  const canSave =
-    jobName.trim().length > 0 &&
-    processName.trim().length > 0 &&
-    quantity > 0 &&
-    estimated > 0 &&
-    (isNewClient ? newClientName.trim().length > 0 : true);
-
-  const handleSave = () => {
-    if (!canSave) return;
-    const now = Date.now();
-    let clientId = clientSelection;
-    let newClient: Client | undefined;
-    if (isNewClient) {
-      newClient = { id: `uc${now}`, name: newClientName.trim() };
-      clientId = newClient.id;
-    }
-    const jobId = `uj${now}`;
-    const procId = `up${now}`;
-    const job: Job = {
-      id: jobId,
-      clientId,
-      name: jobName.trim(),
-      quantity,
-      dueDate,
-      status: 'in_progress',
-    };
-    const proc: Process = {
-      id: procId,
-      jobId,
-      name: processName.trim(),
-      order: 1,
-      machineId,
-      workerId,
-      estimatedMinutes: estimated,
-      actualMinutes: null,
-      status: 'pending',
-      startedAt: null,
-      completedAt: null,
-      scheduledDate: CURRENT_DATE,
-    };
-    onSave(job, [proc], newClient);
-  };
-
-  return (
-    <div
-      className="fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4"
-      onClick={onClose}
-    >
-      <div
-        className="bg-white rounded-xl shadow-2xl w-full max-w-lg overflow-hidden"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between px-5 py-3 border-b border-slate-200">
-          <p className="font-semibold">新規案件を追加</p>
-          <button
-            onClick={onClose}
-            className="p-1 rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-700 transition-colors"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        <div className="px-5 py-4 space-y-4 max-h-[70vh] overflow-y-auto">
-          <Section title="案件情報">
-            <Field label="客先">
-              <select
-                value={clientSelection}
-                onChange={(e) => setClientSelection(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-              >
-                {existingClients.map((c) => (
-                  <option key={c.id} value={c.id}>{c.name}</option>
-                ))}
-                <option value="__new__">＋ 新規客先を追加</option>
-              </select>
-              {isNewClient && (
-                <input
-                  type="text"
-                  value={newClientName}
-                  onChange={(e) => setNewClientName(e.target.value)}
-                  placeholder="新規客先名（例：東海機械工業）"
-                  autoFocus
-                  className="w-full mt-2 px-3 py-2 border border-blue-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-blue-50/40"
-                />
-              )}
-            </Field>
-            <Field label="案件名">
-              <input
-                type="text"
-                value={jobName}
-                onChange={(e) => setJobName(e.target.value)}
-                placeholder="例：ベアリングホルダ製作"
-                className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </Field>
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="数量">
-                <input
-                  type="number"
-                  value={quantity}
-                  onChange={(e) => setQuantity(Number(e.target.value))}
-                  min={1}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
-              </Field>
-              <Field label="納期">
-                <input
-                  type="date"
-                  value={dueDate}
-                  onChange={(e) => setDueDate(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
-              </Field>
-            </div>
-          </Section>
-
-          <Section title="初期工程（今日開始）">
-            <Field label="工程名">
-              <input
-                type="text"
-                value={processName}
-                onChange={(e) => setProcessName(e.target.value)}
-                placeholder="例：材料切断"
-                className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </Field>
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="機械">
-                <select
-                  value={machineId}
-                  onChange={(e) => setMachineId(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                >
-                  {MACHINES.map((m) => (
-                    <option key={m.id} value={m.id}>{m.name}</option>
-                  ))}
-                </select>
-              </Field>
-              <Field label="作業者">
-                <select
-                  value={workerId}
-                  onChange={(e) => setWorkerId(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                >
-                  {WORKERS.map((w) => (
-                    <option key={w.id} value={w.id}>{w.name}</option>
-                  ))}
-                </select>
-              </Field>
-            </div>
-            <Field label="予定時間（分）">
-              <input
-                type="number"
-                value={estimated}
-                onChange={(e) => setEstimated(Number(e.target.value))}
-                min={1}
-                className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </Field>
-          </Section>
-        </div>
-
-        <div className="px-5 py-3 border-t border-slate-200 flex items-center justify-end gap-2 bg-slate-50">
-          <button
-            onClick={onClose}
-            className="px-3 py-2 text-sm text-slate-700 rounded-md hover:bg-slate-100 transition-colors"
-          >
-            キャンセル
-          </button>
-          <button
-            onClick={handleSave}
-            disabled={!canSave}
-            className="px-4 py-2 text-sm font-medium bg-blue-600 hover:bg-blue-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white rounded-md transition-colors shadow-sm"
-          >
-            追加する
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <div>
-      <p className="text-xs font-semibold text-slate-500 mb-2 uppercase tracking-wide">{title}</p>
-      <div className="space-y-3">{children}</div>
-    </div>
-  );
-}
-
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div>
-      <label className="text-xs text-slate-600 mb-1 block">{label}</label>
-      {children}
-    </div>
   );
 }
 

@@ -5,7 +5,7 @@ import Header from "@/components/Header";
 export const metadata: Metadata = {
   title: "工程管理アプリ｜町工場デモ",
   description:
-    "町工場のホワイトボード・Excel工程表を置き換える、シンプルな工程管理アプリのデモ。誰がどの機械で今何をやってるか・遅延はどこか・明日の予定・を1画面で。",
+    "町工場のホワイトボード・Excel工程表を置き換える、シンプルな工程管理アプリのデモ。誰がどの機械で今何をやってるか・遅延はどこか・次に始まる案件はどれかを1画面で。",
   openGraph: {
     title: "工程管理アプリ｜町工場デモ",
     description:
@@ -44,7 +44,7 @@ export default function RootLayout({
                 href="https://github.com/hirobuilds7/process-manager-demo"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="hover:text-blue-700 transition-colors underline decoration-slate-300 hover:decoration-blue-400 underline-offset-2"
+                className="py-1 hover:text-blue-700 transition-colors underline decoration-slate-300 hover:decoration-blue-400 underline-offset-2"
               >
                 GitHub
               </a>
@@ -53,7 +53,7 @@ export default function RootLayout({
                 href="https://sales-report-app.vercel.app"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="hover:text-blue-700 transition-colors underline decoration-slate-300 hover:decoration-blue-400 underline-offset-2"
+                className="py-1 hover:text-blue-700 transition-colors underline decoration-slate-300 hover:decoration-blue-400 underline-offset-2"
               >
                 デモ第1弾（売上集計）
               </a>

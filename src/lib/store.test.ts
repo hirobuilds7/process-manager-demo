@@ -1,0 +1,139 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { CLIENTS, CURRENT_DATE, JOBS, PROCESSES } from './sample-data';
+import { addEntries, getState, removeProcess, resetAll, updateProcessStatus } from './store';
+
+const memory = new Map<string, string>();
+let limit = Infinity; // 保存できる字の数
+vi.stubGlobal('sessionStorage', {
+  getItem: (key: string) => memory.get(key) ?? null,
+  setItem: (key: string, value: string) => {
+    const rest = [...memory].filter(([k]) => k !== key).reduce((sum, [, v]) => sum + v.length, 0);
+    if (rest + value.length > limit) throw new Error('exceeded the quota');
+    memory.set(key, value);
+  },
+  removeItem: (key: string) => memory.delete(key),
+});
+
+const job = { ...JOBS[0], id: 'uj1', clientId: 'uc1' };
+const add = () =>
+  addEntries({ clients: [{ id: 'uc1', name: '試験客先' }], jobs: [job], processes: [{ ...PROCESSES[0], id: 'up1', jobId: 'uj1' }] });
+const find = (id: string) => getState().processes.find((p) => p.id === id)!;
+
+beforeEach(() => {
+  limit = Infinity;
+  memory.clear();
+  resetAll();
+});
+
+describe('リセット', () => {
+  it('足した客先・案件・工程が、全部いっぺんに消える', () => {
+    add();
+    expect(getState().clients.at(-1)!.name).toBe('試験客先');
+    expect(getState().jobs).toHaveLength(JOBS.length + 1);
+    resetAll();
+    expect(getState()).toMatchObject({ loaded: true, clients: CLIENTS, jobs: JOBS, processes: PROCESSES });
+  });
+  it('押すたびに回数が増える（一覧はこれで、開閉を最初の形に戻す）', () => {
+    const before = getState().resets;
+    resetAll();
+    expect(getState().resets).toBe(before + 1);
+    updateProcessStatus('p3', 'in_progress');
+    expect(getState().resets).toBe(before + 1);
+  });
+  it('きのうの控えは捨てて、今日の見本から始める', () => {
+    add();
+    memory.set('process-manager-demo-day', '2000-01-01');
+    updateProcessStatus('p3', 'in_progress');
+    expect(getState().clients).toEqual(CLIENTS);
+    expect(getState().processes).toHaveLength(PROCESSES.length);
+  });
+});
+
+describe('工程の状態', () => {
+  it('開始を押さずに完了した工程は、実績を空のままにする', () => {
+    updateProcessStatus('p10', 'completed');
+    expect(find('p10')).toMatchObject({ status: 'completed', startedAt: null, actualMinutes: null });
+  });
+  it('開始している工程は、掛かった分が入る', () => {
+    updateProcessStatus('p2', 'completed'); // 見本では144分前に開始
+    expect(find('p2').actualMinutes).toBeGreaterThanOrEqual(144);
+  });
+});
+
+describe('工程を1件だけ消す', () => {
+  it('その工程だけが消え、案件とほかの工程は残る。リセットで見本に戻る', () => {
+    expect(removeProcess('p2')).toBe(true);
+    expect(getState().processes.map((p) => p.id)).toEqual(PROCESSES.map((p) => p.id).filter((id) => id !== 'p2'));
+    expect(getState().jobs).toEqual(JOBS);
+    resetAll();
+    expect(getState().processes).toEqual(PROCESSES);
+  });
+  it('最後の1件を消しても、見本の工程が戻ってこない', () => {
+    for (const p of PROCESSES) removeProcess(p.id);
+    expect(getState().processes).toEqual([]);
+  });
+});
+
+describe('保存を止めたブラウザ', () => {
+  const blocked = {
+    触るだけで誤り: () => {
+      throw new Error('SecurityError');
+    },
+    '無い（null）': () => null,
+    書くと誤り: () => ({ getItem: () => null, removeItem: () => {}, setItem: () => { throw new Error('exceeded the quota'); } }),
+  };
+  it.each(Object.entries(blocked))('%s：見本で開き、操作もできて、消える事を知らせる印が付く', async (_, get) => {
+    const kept = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage')!;
+    Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, get });
+    try {
+      vi.resetModules();
+      const store = await import('./store');
+      const sample = await import('./sample-data'); // 読み直すと、見本の開始の時刻が変わる
+      const opened = { loaded: true, unsaved: true, clients: CLIENTS, jobs: JOBS, processes: sample.PROCESSES };
+      expect(store.getState()).toMatchObject(opened);
+      expect(store.updateProcessStatus('p3', 'in_progress')).toBe(true);
+      expect(store.addEntries({ jobs: [job] })).toBe(true);
+      expect(store.getState().processes.find((p) => p.id === 'p3')!.status).toBe('in_progress');
+      expect(store.getState().jobs).toHaveLength(JOBS.length + 1);
+      store.resetAll();
+      expect(store.getState()).toMatchObject(opened);
+    } finally {
+      Object.defineProperty(globalThis, 'sessionStorage', kept);
+    }
+  });
+  it('ふつうのブラウザでは、印は付かない（保存できる量を超えた時も、前の中身を捨てない）', () => {
+    add();
+    limit = [...memory.values()].reduce((sum, v) => sum + v.length, 0);
+    expect(updateProcessStatus('p3', 'in_progress')).toBe(false);
+    expect(getState().unsaved).toBe(false);
+    expect(getState().jobs).toHaveLength(JOBS.length + 1);
+  });
+});
+
+describe('保存できる量を超えた時', () => {
+  it('1件も足さず、前の中身のまま false を返す', () => {
+    expect(add()).toBe(true);
+    const before = getState();
+    const saved = new Map(memory);
+    limit = [...memory.values()].reduce((sum, v) => sum + v.length, 0) + 500; // 客先と案件は入り、工程で超える
+    const many = Array.from({ length: 50 }, (_, i) => ({ ...PROCESSES[0], id: `x${i}` }));
+    expect(addEntries({ clients: [{ id: 'uc2', name: '大量' }], jobs: [{ ...job, id: 'uj2' }], processes: many })).toBe(false);
+    expect(memory).toEqual(saved);
+    expect(getState()).toEqual(before);
+  });
+  it('工程の状態も、保存できん時は前のまま false を返す', () => {
+    add();
+    limit = [...memory.values()].reduce((sum, v) => sum + v.length, 0); // ちょうど一杯
+    expect(updateProcessStatus('p3', 'in_progress')).toBe(false);
+    expect(find('p3').status).toBe('pending');
+  });
+});
+
+describe('形の壊れた控え', () => {
+  const keys = ['state', 'userjobs', 'userclients'].map((k) => `process-manager-demo-${k}`);
+  it.each(['null', '{}', '1', '"x"', '[null]', '[{}]', '[{"id":"p1"}]', '{bad'])('%s でも、見本に戻って開く', (broken) => {
+    memory.set('process-manager-demo-day', CURRENT_DATE);
+    for (const key of keys) memory.set(key, broken);
+    expect(getState()).toMatchObject({ clients: CLIENTS, jobs: JOBS, processes: PROCESSES });
+  });
+});
