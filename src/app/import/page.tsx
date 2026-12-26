@@ -77,7 +77,7 @@ export default function ImportPage() {
   const counts = [
     newClients > 0 && `新しい客先 ${newClients}`,
     skippedRows.length > 0 && `飛ばす ${skippedRows.length}`,
-    againRows.length > 0 && `有効のうち予定日だけ違う ${againRows.length}`,
+    againRows.length > 0 && `有効のうち同じ工程が重なる ${againRows.length}`,
     notedRows.length > 0 && `使わない値あり ${notedRows.length}`,
     `エラー ${invalidRows.length}`,
   ].filter((text) => text !== false);
@@ -124,7 +124,7 @@ export default function ImportPage() {
         <div className="bg-slate-50 border border-slate-200 rounded-md p-3 text-xs font-mono min-h-[4.5rem] text-slate-700 whitespace-pre overflow-x-auto">
 {mounted ? SAMPLE_CSV.split('\n').slice(0, 3).join('\n') : ''}
         </div>
-        <p className="text-xs text-slate-500 mt-3 text-pretty">
+        <p className="text-xs text-slate-500 mt-3 max-w-3xl text-pretty">
           機械（{names(MACHINES)}）と作業者（{names(WORKERS)}）は、登録されている名前だけ使えます。登録に無い客先は、新しく追加します。
         </p>
       </div>
@@ -156,7 +156,7 @@ export default function ImportPage() {
       </div>
 
       <p role="status" className="sr-only">
-        {rows.length > 0 && `${rows.length}行を読みました。取り込めるのは ${validRows.length}件、エラーは ${invalidRows.length}行です。${columnNote}`}
+        {rows.length > 0 && `${rows.length}行を読みました。取り込めるのは ${validRows.length}件です。${counts.join('、')}。${columnNote}`}
       </p>
 
       {notice && (
@@ -188,7 +188,7 @@ export default function ImportPage() {
             <p className="mt-2 flex items-start gap-2 text-sm font-medium text-orange-800">
               <AlertTriangle className="w-5 h-5 shrink-0" />
               <span className="min-w-0 text-pretty">
-                予定日だけ違う{imported.again}件は、ほかの予定日の同じ工程も残っています。要らない方は、下の案件を開いて工程を押すと、1件ずつ消せます。
+                同じ工程が重なる{imported.again}件は、もう片方の工程も残っています。要らない方は、下の案件を開いて工程を押すと、1件ずつ消せます。
               </span>
             </p>
           )}

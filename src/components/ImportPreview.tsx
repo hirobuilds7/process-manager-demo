@@ -71,12 +71,12 @@ export default function ImportPreview({ rows }: { rows: ImportRow[] }) {
                   <span className="text-slate-600">{r.clientName}</span>
                   {r.newClient && <NewClient />}
                 </td>
-                <td className="px-2 py-1.5 tabular-nums wrap-anywhere min-w-[3rem]">{r.quantity}</td>
+                <td className="px-2 py-1.5 tabular-nums wrap-anywhere min-w-[4.5rem]">{r.quantity}</td>
                 <td className="px-2 py-1.5 tabular-nums wrap-anywhere min-w-[6.25rem]">{r.dueDate}</td>
                 <td className="px-2 py-1.5 wrap-anywhere min-w-[5.5rem]">{withOrder(r)}</td>
                 <td className="px-2 py-1.5 wrap-anywhere min-w-[5rem]">{r.machineName}</td>
                 <td className="px-2 py-1.5 wrap-anywhere min-w-[3.5rem]">{r.workerName}</td>
-                <td className="px-2 py-1.5 tabular-nums wrap-anywhere min-w-[2.75rem]">{r.estimated}</td>
+                <td className="px-2 py-1.5 tabular-nums wrap-anywhere min-w-[3.25rem]">{r.estimated}</td>
                 <td className="px-2 py-1.5 tabular-nums wrap-anywhere min-w-[6.25rem]">{r.scheduledDate}</td>
                 <td className="px-2 py-1.5 min-w-[13rem]">
                   {r.skip ? (

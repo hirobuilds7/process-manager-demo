@@ -24,14 +24,18 @@ export default function ConfirmPanel({
     cancel.current?.focus();
     ignoreNextPress(); // 開いたボタンの2度押しが「消す」に当たらないように
   }, []);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onCancel();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onCancel]);
 
   return (
     <div
       role="group"
       aria-label="消す前の確認"
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') onCancel();
-      }}
       className={`border border-red-200 bg-red-50 px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 ${className}`}
     >
       <p id="confirm-text" className="text-sm text-red-800 wrap-anywhere">{children}</p>

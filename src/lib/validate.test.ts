@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countError, isCount, isCountText, isRealDate, toCountText, toIsoDate } from './validate';
+import { countError, dateError, isCount, isCountText, isRealDate, toCountText, toIsoDate } from './validate';
 
 describe('日付', () => {
   it.each(['2026-12-24', '2028-02-29'])('在る日は通す: %s', (d) => expect(isRealDate(d)).toBe(true));
@@ -14,10 +14,16 @@ describe('日付', () => {
 });
 
 describe('数', () => {
+  it('画面の日付の欄は、空と、あり得ない年を分けて知らせる', () => {
+    expect(['2000-01-01', '2099-12-31'].map((s) => dateError('納期', s))).toEqual(['', '']);
+    expect(dateError('納期', '')).toBe('納期の日付を入れてください');
+    expect(['0002-01-04', '1999-12-31', '2100-01-01'].map((s) => dateError('納期', s))).toEqual(Array(3).fill('納期は2000年〜2099年の日付で入れてください'));
+    expect(toIsoDate('0202/1/7')).toBeNull();
+  });
   it('画面の数の欄は、上限までを通し、越えた時は上限を出す', () => {
-    expect(['1', '9999'].map((s) => countError(s, 9999))).toEqual(['', '']);
-    expect(['10000', '9007199254740993'].map((s) => countError(s, 9999))).toEqual(Array(2).fill('9,999 までの数で入れてください'));
-    expect(['', '0', '1.5', '-1'].map((s) => countError(s, 9999))).toEqual(Array(4).fill('1以上の整数で入れてください'));
+    expect(['1', '9999'].map((s) => countError(s, 9999, '分'))).toEqual(['', '']);
+    expect(['10000', '9007199254740993'].map((s) => countError(s, 9999, '分'))).toEqual(Array(2).fill('9,999分までの数で入れてください'));
+    expect(['', '0', '1.5', '-1'].map((s) => countError(s, 9999, '分'))).toEqual(Array(4).fill('1以上の整数で入れてください'));
   });
   it.each([1, 120])('1以上の整数は通す: %s', (n) => expect(isCount(n)).toBe(true));
   it.each([0, -1, 1.5, NaN, Infinity, 1e21])('ほかは通さない: %s', (n) => expect(isCount(n)).toBe(false));

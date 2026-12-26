@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  agentRules: false, // next dev が AGENTS.md と CLAUDE.md を作らないようにする
 };
 
 export default nextConfig;

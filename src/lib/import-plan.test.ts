@@ -93,6 +93,15 @@ describe('予定日だけ動かした行', () => {
     ]);
     expect(rows.every(isReady)).toBe(true);
   });
+  it('同じ予定日で、機械・作業者・予定時間だけ違う行にも、先に在る行と違う所を出す（行は入れる）', () => {
+    const rows = check([HEAD, A1, A1.replace('田中', '佐藤'), A1.replace('旋盤A,田中,30', '旋盤B,田中,45'), A1].join('\n'));
+    expect(rows.map((r) => [r.skip, r.again])).toEqual([
+      [null, null],
+      [null, '2行目の同じ工程（作業者が違う行）とは別に足します'],
+      [null, '2行目・3行目の同じ工程（機械・作業者・予定時間が違う行）とは別に足します'],
+      ['same', null],
+    ]);
+  });
   it('誤りの行と飛ばす行は、先に在る行に数えない', () => {
     expect(check(`${HEAD}\n${A2.replace('旋盤B', '無い機械').replace('旋盤A', '無い機械')}\n${moved}`).map((r) => r.again)).toEqual([null, null]);
     expect(check(`${HEAD}\n${A2}\n${A2}\n${moved}`)[2].again).toMatch(/^2行目の同じ工程/);
@@ -106,7 +115,7 @@ describe('予定日だけ動かした行', () => {
 describe('数の上限', () => {
   it('越えた数は、上限を訳に出して入れない', () => {
     const [row] = check(A2.replace(',10,', ',"10,000,000",').replace(',2,', ',1000,').replace(',60,', ',10000,'));
-    expect(row.errors).toEqual(['数量「10,000,000」は大きすぎます（9,999,999 まで）', '工程順「1000」は大きすぎます（999 まで）', '予定時間「10000」は大きすぎます（9,999 まで）']);
+    expect(row.errors).toEqual(['数量「10,000,000」は大きすぎます（9,999,999個まで）', '工程順「1000」は大きすぎます（999まで）', '予定時間「10000」は大きすぎます（9,999分まで）']);
     expect(check(A2.replace(',10,', ',9999999,').replace(',2,', ',999,').replace(',60,', ',9999,'))[0].errors).toEqual([]);
   });
 });

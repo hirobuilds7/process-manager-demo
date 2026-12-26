@@ -9,7 +9,7 @@ import { dayFromToday, MACHINES, WORKERS } from '@/lib/sample-data';
 import { SAVE_FAILED } from '@/lib/store';
 import { ignoreNextPress } from '@/lib/press';
 import type { Client, Job } from '@/lib/types';
-import { countError, isRealDate, MAX_MINUTES, MAX_QUANTITY } from '@/lib/validate';
+import { countError, dateError, MAX_MINUTES, MAX_QUANTITY } from '@/lib/validate';
 
 export default function NewJobModal({
   existingClients,
@@ -39,8 +39,9 @@ export default function NewJobModal({
   const isNewClient = form.clientId === NEW_CLIENT;
   const sameJob = findSameJob(form, existingClients, existingJobs);
   const canSave = canAddJob(form) && !sameJob;
-  const quantityError = countError(form.quantity, MAX_QUANTITY);
-  const minutesError = countError(form.estimated, MAX_MINUTES);
+  const quantityError = countError(form.quantity, MAX_QUANTITY, '個');
+  const minutesError = countError(form.estimated, MAX_MINUTES, '分');
+  const dueError = dateError('納期', form.dueDate);
 
   // 開いたら焦点を窓へ、閉じたら元のボタンへ
   const dialog = useRef<HTMLDivElement>(null);
@@ -161,7 +162,7 @@ export default function NewJobModal({
                   onChange={set('dueDate')}
                   className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
-                {!isRealDate(form.dueDate) && <InputError>納期の日付を入れてください</InputError>}
+                {dueError && <InputError>{dueError}</InputError>}
               </Field>
             </div>
           </Section>
@@ -225,7 +226,7 @@ export default function NewJobModal({
               <Link href={`/job/${sameJob.id}`} className="underline underline-offset-2 hover:text-red-900">
                 登録済みの案件
               </Link>
-              を開いてください。
+              を開いてください。別の案件の時は、案件名か納期を変えてください。
             </InputError>
           </div>
         )}

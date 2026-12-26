@@ -21,9 +21,9 @@ export type NewJobForm = {
 export const canAddJob = (form: NewJobForm) =>
   form.jobName.trim() !== '' &&
   form.processName.trim() !== '' &&
-  !countError(form.quantity, MAX_QUANTITY) &&
+  !countError(form.quantity, MAX_QUANTITY, '個') &&
   isRealDate(form.dueDate) &&
-  !countError(form.estimated, MAX_MINUTES) &&
+  !countError(form.estimated, MAX_MINUTES, '分') &&
   (form.clientId !== NEW_CLIENT || form.newClientName.trim() !== '');
 
 // 案件名＋客先＋納期が同じ、登録済みの案件（CSV の取り込みと同じ見分け方）

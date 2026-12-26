@@ -1,10 +1,21 @@
 // 画面の入力と CSV の両方で使う、日付と数の確かめ
 
+// 年の打ちまちがい（0002 や 20226）を拾う範囲
+const YEARS = { from: 2000, to: 2099 };
+
 // カレンダーに在る日だけ通す（2026-02-31 や 2026-99-99 は通さない）
 export function isRealDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const year = Number(value.slice(0, 4));
+  if (year < YEARS.from || year > YEARS.to) return false;
   const date = new Date(`${value}T00:00:00Z`);
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+// 画面の日付の欄の誤り。無ければ空
+export function dateError(name: string, value: string): string {
+  if (isRealDate(value)) return '';
+  return value === '' ? `${name}の日付を入れてください` : `${name}は${YEARS.from}年〜${YEARS.to}年の日付で入れてください`;
 }
 
 // 日本語の Excel は日付を 2027/1/7 の形で書き出すので、2027-01-07 にそろえる。無い日は null
@@ -29,11 +40,11 @@ export function isCountText(text: string): boolean {
 export const MAX_QUANTITY = 9_999_999;
 export const MAX_MINUTES = 9_999;
 export const MAX_ORDER = 999;
-export const upTo = (max: number) => `${max.toLocaleString('ja-JP')} まで`;
+export const upTo = (max: number, unit: string) => `${max.toLocaleString('ja-JP')}${unit}まで`;
 
 // 画面の数の欄の誤り。無ければ空
-export function countError(text: string, max: number): string {
-  if (/^\d+$/.test(text) && Number(text) > max) return `${upTo(max)}の数で入れてください`;
+export function countError(text: string, max: number, unit: string): string {
+  if (/^\d+$/.test(text) && Number(text) > max) return `${upTo(max, unit)}の数で入れてください`;
   return isCountText(text) ? '' : '1以上の整数で入れてください';
 }
 

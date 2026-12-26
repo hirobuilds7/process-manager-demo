@@ -5,7 +5,7 @@ import { CURRENT_DATE, MACHINES, WORKERS } from '@/lib/sample-data';
 import { useCloseTo } from '@/lib/press';
 import { addEntries, SAVE_FAILED } from '@/lib/store';
 import type { Process } from '@/lib/types';
-import { countError, isRealDate, MAX_MINUTES } from '@/lib/validate';
+import { countError, dateError, MAX_MINUTES, MAX_ORDER, upTo } from '@/lib/validate';
 
 export function AddProcessForm({
   jobId,
@@ -30,8 +30,10 @@ export function AddProcessForm({
 
   useCloseTo(opener);
 
-  const minutesError = countError(estimated, MAX_MINUTES);
-  const canSave = processName.trim().length > 0 && !minutesError && isRealDate(scheduledDate);
+  const minutesError = countError(estimated, MAX_MINUTES, '分');
+  const dayError = dateError('予定日', scheduledDate);
+  const full = order > MAX_ORDER; // 順は、いちばん大きい順の次を自動で付ける
+  const canSave = processName.trim().length > 0 && !minutesError && !dayError && !full;
 
   const handleSave = () => {
     if (!canSave) return;
@@ -118,9 +120,10 @@ export function AddProcessForm({
             onChange={(e) => setScheduledDate(e.target.value)}
             className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
           />
-          {!isRealDate(scheduledDate) && <InputError>予定日の日付を入れてください</InputError>}
+          {dayError && <InputError>{dayError}</InputError>}
         </div>
       </div>
+      {full && <InputError>工程の順は{upTo(MAX_ORDER, '')}です。いちばん後ろの工程が{MAX_ORDER}なので、これより後ろには足せません</InputError>}
       {saveFailed && <InputError>{SAVE_FAILED}</InputError>}
       <div className="flex items-center justify-end gap-2 pt-1">
         <button
