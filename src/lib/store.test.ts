@@ -121,7 +121,7 @@ describe('保存できる量を超えた時', () => {
     expect(memory).toEqual(saved);
     expect(getState()).toEqual(before);
   });
-  it('工程の状態も、保存できん時は前のまま false を返す', () => {
+  it('工程の状態も、保存できない時は前のまま false を返す', () => {
     add();
     limit = [...memory.values()].reduce((sum, v) => sum + v.length, 0); // ちょうど一杯
     expect(updateProcessStatus('p3', 'in_progress')).toBe(false);

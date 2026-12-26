@@ -9,7 +9,7 @@ const USER_CLIENTS_KEY = 'process-manager-demo-userclients';
 
 // jobs と clients は、見本と足した分を合わせた物
 // resets はリセットを押した回数（画面に残る開閉も、最初の形に戻すため）
-// unsaved はブラウザに保存できん時に true（操作はできるが、読み込み直すと消える）
+// unsaved はブラウザに保存できない時に true（操作はできるが、読み込み直すと消える）
 export type State = { loaded: boolean; processes: Process[]; jobs: Job[]; clients: Client[]; resets: number; unsaved: boolean };
 
 export const SAVE_FAILED =
@@ -20,7 +20,7 @@ let snapshot: State | null = null;
 let resets = 0;
 const listeners = new Set<() => void>();
 
-// 画面はこれで読む。どの操作の後も全部を読み直すので、画面ごとに読み直し忘れが出ん
+// 画面はこれで読む。どの操作の後も全部を読み直すので、画面ごとに読み直し忘れが出ない
 export function useStore(): State {
   return useSyncExternalStore(
     (listener) => {
@@ -110,14 +110,14 @@ const loadClients = () => load(USER_CLIENTS_KEY, [], isClient);
 const loadJobs = () => load(USER_JOBS_KEY, [], isJob);
 const loadProcesses = () => load(STORAGE_KEY, PROCESSES, isProcess);
 
-// 全部入るか、1つも入らんか。上限を超えたら前の中身に戻して false
+// 全部入るか、1つも入らないか。上限を超えたら前の中身に戻して false
 function saveAll(changes: [key: string, items: unknown[]][]): boolean {
   const box = storage();
   const before = changes.map(([key]) => [key, box.getItem(key)] as const);
   try {
     for (const [key, items] of changes) box.setItem(key, JSON.stringify(items));
   } catch {
-    // 先に全部どけてから戻す（どけんと、戻す途中でまた上限に当たる）
+    // 先に全部どけてから戻す（どけないと、戻す途中でまた上限に当たる）
     for (const [key] of before) box.removeItem(key);
     for (const [key, saved] of before) if (saved !== null) box.setItem(key, saved);
     return false;

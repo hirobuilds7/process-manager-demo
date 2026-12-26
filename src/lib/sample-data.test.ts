@@ -5,6 +5,14 @@ afterEach(() => {
   vi.resetModules();
 });
 
+it('開いたまま日をまたいでも、見本の日付は開いた日から数える', async () => {
+  vi.useFakeTimers({ now: new Date('2026-12-26T23:59:00+09:00') });
+  vi.resetModules();
+  const { CURRENT_DATE, dayFromToday, TOMORROW } = await import('./sample-data');
+  vi.setSystemTime(new Date('2026-12-27T00:01:00+09:00'));
+  expect([dayFromToday(0), dayFromToday(1), dayFromToday(6)]).toEqual([CURRENT_DATE, TOMORROW, '2027-01-01']);
+});
+
 // 見本は開いた日から組むので、いつ開いても赤い棒（80%以上）が見えるか。割合はダッシュボードと同じ計算（1日＝480分）
 describe('見本の稼働率', () => {
   it.each([

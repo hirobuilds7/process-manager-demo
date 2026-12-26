@@ -34,7 +34,7 @@ describe('キーボードと読み上げ', () => {
     expect(modal).toContain(`id="${titleId}"`);
     expect(modal).toContain('aria-label="閉じる"');
   });
-  it('CSV を選ぶ口は、見えんだけで Tab で止まる', () => {
+  it('CSV を選ぶ口は、見えないだけで Tab で止まる', () => {
     const [input] = /<input type="file"[^>]*>/.exec(importPage)!;
     expect(input).toContain('class="sr-only"');
   });
@@ -99,7 +99,7 @@ it('予定日を過ぎて終わっていない工程だけに「予定日超過�
   expect(badge('pending', CURRENT_DATE)).toBe('');
 });
 
-it('CSV の説明に、予定日は上書きできん事が出る', () => {
+it('CSV の説明に、予定日は上書きできない事が出る', () => {
   expect(importPage).toContain('登録してある工程の予定日は、ここでは変えられません');
 });
 
@@ -125,6 +125,6 @@ describe('書き方', () => {
     expect(importPage).toContain('<p role="status" class="sr-only"></p>');
     expect(renderToStaticMarkup(createElement(InputError, null, 'x'))).toContain('role="alert"');
   });
-  it('控えは store からだけ触る（保存を止めたブラウザで、画面ごと落ちん）', () => expect(having(/sessionStorage|localStorage/)).toEqual([]));
+  it('控えは store からだけ触る（保存を止めたブラウザで、画面ごと落ちないように）', () => expect(having(/sessionStorage|localStorage/)).toEqual([]));
   it('白い字の下の緑は、読める濃さにする', () => expect(having(/bg-green-600/)).toEqual([]));
 });

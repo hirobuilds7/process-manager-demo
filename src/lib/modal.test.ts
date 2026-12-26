@@ -11,9 +11,9 @@ describe('窓の外を押した時だけ閉じる', () => {
     return press.click({ target: down === up ? down : backdrop, currentTarget: backdrop });
   };
   it('背景を押して離した時は閉じる', () => expect(drag(backdrop, backdrop)).toBe(true));
-  it('字を選ぶドラッグを背景で離しても閉じん', () => expect(drag('案件名の欄', backdrop)).toBe(false));
-  it('背景から窓の中へ動かした時も閉じん', () => expect(drag(backdrop, '案件名の欄')).toBe(false));
-  it('窓の中のボタンは閉じん', () => expect(drag('ボタン', 'ボタン')).toBe(false));
+  it('字を選ぶドラッグを背景で離しても閉じない', () => expect(drag('案件名の欄', backdrop)).toBe(false));
+  it('背景から窓の中へ動かした時も閉じない', () => expect(drag(backdrop, '案件名の欄')).toBe(false));
+  it('窓の中のボタンは閉じない', () => expect(drag('ボタン', 'ボタン')).toBe(false));
   it('前に押した所を、次のクリックに持ち越さない', () => {
     const press = outsidePress();
     press.down({ target: backdrop, currentTarget: backdrop });

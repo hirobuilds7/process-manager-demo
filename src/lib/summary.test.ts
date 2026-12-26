@@ -35,7 +35,7 @@ describe('今日の工程が無い案件', () => {
   it('全部済んだ案件は出さない', () => {
     expect(ids(set({ p13: 'completed' }))).not.toContain('j3');
   });
-  it('予定日を過ぎて終わっていない案件は、明日からの工程が無うても出す', () => {
+  it('予定日を過ぎて終わっていない案件は、明日からの工程が無くても出す', () => {
     const past = PROCESSES.map((p) => (p.id === 'p13' ? { ...p, scheduledDate: dayFromToday(-1) } : p));
     const { late, later } = jobsNotToday(JOBS, past, CURRENT_DATE);
     expect(late.map((x) => [x.job.id, x.day])).toEqual([['j3', dayFromToday(-1)]]);

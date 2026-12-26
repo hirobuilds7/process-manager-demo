@@ -19,7 +19,7 @@ export type ImportRow = {
   scheduledDate: string;
   errors: string[]; // 入れられない理由
   notes: string[]; // 使わない値の知らせ（行は入れる・飛ばすのまま）
-  again: string | null; // 予定日だけ違う同じ工程が、登録かこのファイルの前の行に在る時の知らせ（行は別の工程として入れる）
+  again: string | null; // 予定日か機械などが違う同じ工程が、登録かこのファイルの前の行に在る時の知らせ（行は別の工程として入れる）
   newClient: boolean; // 登録に無い客先（取り込むと、新しく足す）
   skip: 'registered' | 'same' | null; // 登録済みの工程／このファイルの前の行と同じ
 };
@@ -61,7 +61,7 @@ function keysOf({ jobs, clients, processes }: Registered) {
   return { jobByKey, processesByKey, datesByStep };
 }
 
-// CSV の列（左からこの順）。names は、見出しに書かれとっても同じ列と読む名
+// CSV の列（左からこの順）。names は、見出しにこう書かれていても同じ列と読む名
 const COLUMNS = [
   { name: '案件名', names: /^(案件名?|品名|製品名?|件名)$/ },
   { name: '客先', names: /^(客先名?|得意先名?|取引先名?|顧客名?|お客様名?|会社名?)$/ },
@@ -82,23 +82,50 @@ const columnOf = (cell: string) => {
   return COLUMNS.findIndex((c) => c.names.test(name));
 };
 
-// 数と日付の列に見出しの名が在る（列を並べ替えた物は、どこかに3つ以上在る）、数字で始まる値が無い1行目は、見出し。
-// 名が無い時は中身の行と見る（見出し扱いにすると、数を全部まちがえた行が黙って消える）
-const isHeader = (cells: string[]) => {
-  const values = [2, 3, 5, 8, 9].map((i) => cells[i] ?? '');
-  const named = values.some((v) => columnOf(v) >= 0) || cells.filter((c) => columnOf(c) >= 0).length >= 3;
-  return named && !values.some((v) => /^\d/.test(v));
-};
+const VALUES = [2, 3, 5, 8, 9]; // 数と日付の列
+const DATES = [3, 9];
+
+// 工程の行か。数と日付の列が2つ以上読めれば、工程の行と見る（右上に日付だけが書かれた題の行は、含めない）
+const isStep = (cells: string[]) =>
+  VALUES.filter((i) => (DATES.includes(i) ? toIsoDate : toCountText)(cells[i] ?? '') !== null).length >= 2;
+
+// 見出しの行と、最初の工程の行が何番目か（無ければ -1）。見出しは、最初の工程の行より上で、列の名がいちばん多い行。
+// 列の名が3つ以上在るか、数と日付の列に名が在って数字で始まる値が無い行だけを、見出しと見る
+// （ほかの行まで見出し扱いにすると、数を全部まちがえた行が黙って消える）
+function findHeader(lines: CsvLine[]): { header: number; firstStep: number } {
+  const firstStep = lines.findIndex((l) => isStep(l.cells));
+  let header = -1;
+  let most = 0;
+  lines.slice(0, firstStep < 0 ? undefined : firstStep).forEach(({ cells }, i) => {
+    const count = new Set(cells.map(columnOf).filter((c) => c >= 0)).size;
+    const values = VALUES.map((v) => cells[v] ?? '');
+    const named = values.some((v) => columnOf(v) >= 0) && !values.some((v) => /^\d/.test(v));
+    if ((count >= 3 || named) && count > most) [header, most] = [i, count];
+  });
+  return { header, firstStep };
+}
 
 // 行を読む前の、列の確かめ。stop は取り込みを止める訳、note は止めずに出す知らせ（どちらも、無ければ空）
 export function checkColumns(lines: CsvLine[]): { stop: string; note: string } {
-  const head = lines[0]?.cells ?? [];
-  if (head.length === 1 && /[\t;]/.test(head[0])) {
-    return { stop: '値がカンマで区切られていません。Excel の「CSV（コンマ区切り）」で保存し直してください。', note: '' };
-  }
+  const { header, firstStep } = findHeader(lines);
   const notes: string[] = [];
-  if (isHeader(head)) {
-    const names = head.slice(0, COLUMNS.length);
+  if (header < 0) {
+    if (firstStep < 0 && lines.some(({ cells }) => cells.length === 1 && /[\t;]/.test(cells[0]))) {
+      return { stop: '値がカンマで区切られていません。Excel の「CSV（コンマ区切り）」で保存し直してください。', note: '' };
+    }
+    // 上に題や知らない名の見出しが在るのに、列の順を確かめられない
+    if (firstStep > 0) {
+      return {
+        stop: `見出しの行が読めないので、列の順を確かめられません。${lines[firstStep].line}行目より上を、${COLUMN_ORDER} の見出し1行だけにして、もう一度選んでください。`,
+        note: '',
+      };
+    }
+    if (firstStep === 0) {
+      notes.push(`見出しの行が無いので、列の順は確かめていません。左から ${COLUMN_ORDER} の順に読みます。納期と予定日が逆になっていないか、下の表で確かめてください。`);
+    }
+  } else {
+    if (header > 0) notes.push(`${lines[header].line}行目を見出しと読みます。それより上の行は取り込みません。`);
+    const names = lines[header].cells.slice(0, COLUMNS.length);
     // 納期と予定日が逆でも、日付としては読めてしまう。別の列の名が1つでも在れば止める
     const at = names.findIndex((c, i) => ![-1, i].includes(columnOf(c)));
     if (at >= 0) {
@@ -116,17 +143,24 @@ export function checkColumns(lines: CsvLine[]): { stop: string; note: string } {
   return { stop: '', note: notes.join('') };
 }
 
-// 登録済みの工程と、機械・作業者・予定時間のどれが違うか（同じ物が1つでも在れば空）
-function differences(same: Process[], machineName: string, workerName: string, estimated: number): string[] {
-  const list = same.map((p) =>
-    [
-      MACHINES.find((m) => m.id === p.machineId)?.name !== machineName && '機械',
-      WORKERS.find((w) => w.id === p.workerId)?.name !== workerName && '作業者',
-      p.estimatedMinutes !== estimated && '予定時間',
-    ].filter((x) => x !== false)
-  );
-  return list.some((d) => d.length === 0) ? [] : list[0];
-}
+// 機械・作業者・予定時間のうち、2つの工程で違う所の名
+type Work = { machineName: string; workerName: string; estimated: number };
+const differences = (a: Work, b: Work) =>
+  [
+    a.machineName !== b.machineName && '機械',
+    a.workerName !== b.workerName && '作業者',
+    a.estimated !== b.estimated && '予定時間',
+  ].filter((x) => x !== false);
+const workOfProcess = (p: Process): Work => ({
+  machineName: MACHINES.find((m) => m.id === p.machineId)?.name ?? '',
+  workerName: WORKERS.find((w) => w.id === p.workerId)?.name ?? '',
+  estimated: p.estimatedMinutes,
+});
+const workOfRow = (r: ImportRow): Work => ({ machineName: r.machineName, workerName: r.workerName, estimated: Number(r.estimated) });
+const isSameWork = (a: Work, b: Work) => differences(a, b).length === 0;
+// 並べた工程のどれかと違う所の名を、機械・作業者・予定時間の順で
+const differencesFrom = (work: Work, others: Work[]) =>
+  ['機械', '作業者', '予定時間'].filter((name) => others.some((o) => differences(work, o).includes(name))).join('・');
 
 // 数の列を読む。読めない時と大きすぎる時は、書いてあった字も入れた理由を返す
 function readCount(name: string, text: string, max: number, unit: string, how: string): { value: string | null; error: string } {
@@ -138,7 +172,7 @@ function readCount(name: string, text: string, max: number, unit: string, how: s
 const lineList = (rows: ImportRow[]) => `${rows.slice(0, 3).map((r) => `${r.lineNum}行目`).join('・')}${rows.length > 3 ? 'など' : ''}`;
 const dateList = (dates: string[]) => `${dates.slice(0, 3).join('・').replaceAll('-', '/')}${dates.length > 3 ? 'など' : ''}`;
 
-// 取り込んだ後に出す、誤りで入れんかった行の知らせ。無ければ空
+// 取り込んだ後に出す、誤りで入れなかった行の知らせ。無ければ空
 export function failedText(rows: ImportRow[]): string {
   const lines = rows.filter((r) => r.errors.length > 0).map((r) => r.lineNum);
   if (lines.length === 0) return '';
@@ -151,9 +185,8 @@ export function checkRows(lines: CsvLine[], registered: Registered): ImportRow[]
   const seen = new Set<string>();
   const firstRows = new Map<string, ImportRow>(); // 新しい案件の数量を決める行
   const rowsByStep = new Map<string, ImportRow[]>(); // このファイルから入れる行
-  const data = lines.length > 0 && isHeader(lines[0].cells) ? lines.slice(1) : lines;
 
-  return data.map(({ line, cells }) => {
+  const rows = lines.slice(findHeader(lines).header + 1).map(({ line, cells }) => {
     const [
       jobName = '',
       clientName = '',
@@ -202,53 +235,73 @@ export function checkRows(lines: CsvLine[], registered: Registered): ImportRow[]
       newClient: clientName !== '' && !clientNames.has(clientName),
       skip: null,
     };
-    if (errors.length === 0) {
-      const key = rowJobKey(row);
-      // 数量は入れん。案件ごとに1つの値なので、数量だけ違う行も同じ工程（違いは notes で知らせる）
-      const whole = JSON.stringify([key, processName, Number(order), machineName, workerName, Number(estimated), row.scheduledDate]);
-      const same = processesByKey.get(processKey(key, processName, Number(order), row.scheduledDate));
-      if (same) row.skip = 'registered';
-      else if (seen.has(whole)) row.skip = 'same';
-      seen.add(whole);
-      if (!row.skip) {
-        const step = stepKey(key, processName, Number(order));
-        const dates = datesByStep.get(step) ?? [];
-        const before = rowsByStep.get(step) ?? [];
-        const otherDays = before.filter((r) => r.scheduledDate !== row.scheduledDate);
-        const sameDay = before.filter((r) => r.scheduledDate === row.scheduledDate);
-        const changed = [
-          sameDay.some((r) => r.machineName !== machineName) && '機械',
-          sameDay.some((r) => r.workerName !== workerName) && '作業者',
-          sameDay.some((r) => Number(r.estimated) !== Number(estimated)) && '予定時間',
-        ].filter((x) => x !== false);
-        const others = [
-          ...(dates.length > 0 ? [`登録済みの同じ工程（予定日 ${dateList(dates)}）`] : []),
-          ...(otherDays.length > 0 ? [`${lineList(otherDays)}の同じ工程（予定日 ${dateList(otherDays.map((r) => r.scheduledDate))}）`] : []),
-          ...(sameDay.length > 0 ? [`${lineList(sameDay)}の同じ工程（${changed.join('・')}が違う行）`] : []),
-        ];
-        if (others.length > 0) row.again = `${others.join('、')}とは別に足します`;
-        rowsByStep.set(step, [...before, row]);
-      }
-
-      const job = jobByKey.get(key);
-      if (!job && !firstRows.has(key)) firstRows.set(key, row);
-      const first = firstRows.get(key);
-      const used = job?.quantity ?? Number(first?.quantity);
-      if (Number(quantity) !== used) {
-        row.notes.push(
-          `数量 ${Number(quantity)}個は使いません（${job ? `登録済みの${used}個のまま` : `${first?.lineNum}行目の${used}個で入れます`}）`
-        );
-      }
-      const changed = same ? differences(same, machineName, workerName, Number(estimated)) : [];
-      if (changed.length > 0) row.notes.push(`${changed.join('・')}が登録と違います（登録のまま変えません）`);
-    }
     return row;
   });
+
+  const valid = rows.filter((r) => r.errors.length === 0);
+  const processKeyOf = (r: ImportRow) => processKey(rowJobKey(r), r.processName, Number(r.order), r.scheduledDate);
+  // 登録済みの工程のうち、このファイルに全く同じ行が無い物。値を変えた行は、これと1つずつ組にして「登録済み」と見る。
+  // 組にする相手が残っていない行は、機械などを変えて足した別の工程（1回目に全部まとめて入れた時と、同じ結果になる）
+  const inFile = new Map<string, Work[]>();
+  for (const r of valid) inFile.set(processKeyOf(r), [...(inFile.get(processKeyOf(r)) ?? []), workOfRow(r)]);
+  const changedByKey = new Map<string, Work[]>();
+  for (const [key, works] of inFile) {
+    const list = (processesByKey.get(key) ?? []).map(workOfProcess);
+    changedByKey.set(key, list.filter((w) => !works.some((f) => isSameWork(f, w))));
+  }
+
+  for (const row of valid) {
+    const key = rowJobKey(row);
+    const work = workOfRow(row);
+    const registeredWorks = (processesByKey.get(processKeyOf(row)) ?? []).map(workOfProcess);
+    // 数量は入れない。案件ごとに1つの値なので、数量だけ違う行も同じ工程（違いは notes で知らせる）
+    const whole = JSON.stringify([processKeyOf(row), work]);
+    let changed = '';
+    if (registeredWorks.some((w) => isSameWork(w, work))) row.skip = 'registered';
+    else if (seen.has(whole)) row.skip = 'same';
+    else {
+      const rest = changedByKey.get(processKeyOf(row)) ?? [];
+      const nearest = [...rest].sort((a, b) => differences(work, a).length - differences(work, b).length)[0];
+      if (nearest) {
+        row.skip = 'registered';
+        changed = differences(work, nearest).join('・');
+        rest.splice(rest.indexOf(nearest), 1);
+      }
+    }
+    seen.add(whole);
+    if (!row.skip) {
+      const step = stepKey(key, row.processName, Number(row.order));
+      const dates = (datesByStep.get(step) ?? []).filter((d) => d !== row.scheduledDate);
+      const before = rowsByStep.get(step) ?? [];
+      const otherDays = before.filter((r) => r.scheduledDate !== row.scheduledDate);
+      const sameDay = before.filter((r) => r.scheduledDate === row.scheduledDate);
+      const others = [
+        ...(registeredWorks.length > 0 ? [`登録済みの同じ工程（${differencesFrom(work, registeredWorks)}が違う）`] : []),
+        ...(dates.length > 0 ? [`登録済みの同じ工程（予定日 ${dateList(dates)}）`] : []),
+        ...(otherDays.length > 0 ? [`${lineList(otherDays)}の同じ工程（予定日 ${dateList(otherDays.map((r) => r.scheduledDate))}）`] : []),
+        ...(sameDay.length > 0 ? [`${lineList(sameDay)}の同じ工程（${differencesFrom(work, sameDay.map(workOfRow))}が違う行）`] : []),
+      ];
+      if (others.length > 0) row.again = `${others.join('、')}とは別に足します`;
+      rowsByStep.set(step, [...before, row]);
+    }
+
+    const job = jobByKey.get(key);
+    if (!job && !firstRows.has(key)) firstRows.set(key, row);
+    const first = firstRows.get(key);
+    const used = job?.quantity ?? Number(first?.quantity);
+    if (Number(row.quantity) !== used) {
+      row.notes.push(
+        `数量 ${Number(row.quantity)}個は使いません（${job ? `登録済みの${used}個のまま` : `${first?.lineNum}行目の${used}個で入れます`}）`
+      );
+    }
+    if (changed) row.notes.push(`${changed}が登録と違います（登録のまま変えません）`);
+  }
+  return rows;
 }
 
 export const isReady = (r: ImportRow) => r.errors.length === 0 && r.skip === null;
 
-// 入れてええ行から、足す客先・案件・工程を組む。stamp は id に使う数（ふつうは Date.now()）
+// 入れてよい行から、足す客先・案件・工程を組む。stamp は id に使う数（ふつうは Date.now()）
 export function planImport(rows: ImportRow[], registered: Registered, stamp: number): ImportPlan {
   const { jobByKey } = keysOf(registered);
   const clientByName = new Map<string, Client>();

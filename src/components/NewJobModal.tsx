@@ -56,7 +56,7 @@ export default function NewJobModal({
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      // 漢字の変換を Esc で取り消した時は、窓を閉じん
+      // 漢字の変換を Esc で取り消した時は、窓を閉じない
       if (e.key === 'Escape' && !e.isComposing) onClose();
       if (e.key === 'Tab' && dialog.current) {
         const items = [...dialog.current.querySelectorAll<HTMLElement>('button:enabled, input, select, a[href]')];

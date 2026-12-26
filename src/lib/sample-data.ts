@@ -24,11 +24,10 @@ export const CLIENTS: Client[] = [
 ];
 
 // 見本のデータは、開いた日（日本時間）を「今日」として組む。日付を直に書くと、何か月かで古く見える
-export const dayFromToday = (days: number) =>
-  new Date(Date.now() + 9 * 3600000 + days * 86400000).toISOString().slice(0, 10);
+// 毎回計算し直すと、開いたまま日をまたいだ時に画面の「今日」とずれるので、開いた時に1回だけ決める
+const TODAY = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
+export const dayFromToday = (days: number) => new Date(Date.parse(TODAY) + days * 86400000).toISOString().slice(0, 10);
 const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60000).toISOString();
-const TODAY = dayFromToday(0);
-// 「明日」の札もこれと比べる。毎回計算すると、開いたまま日をまたいだ時に「今日」（CURRENT_DATE）とずれる
 export const TOMORROW = dayFromToday(1);
 
 export const JOBS: Job[] = [

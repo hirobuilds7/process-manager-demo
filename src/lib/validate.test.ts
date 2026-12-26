@@ -3,14 +3,14 @@ import { countError, dateError, isCount, isCountText, isRealDate, toCountText, t
 
 describe('日付', () => {
   it.each(['2026-12-24', '2028-02-29'])('在る日は通す: %s', (d) => expect(isRealDate(d)).toBe(true));
-  it.each(['', '2026-02-31', '2026-02-29', '2026-99-99', '2026-13-45', '2026-1-5', 'あした'])('在らん日は通さない: %s', (d) =>
+  it.each(['', '2026-02-31', '2026-02-29', '2026-99-99', '2026-13-45', '2026-1-5', 'あした'])('無い日は通さない: %s', (d) =>
     expect(isRealDate(d)).toBe(false)
   );
   it('Excel の 2027/1/7 の形をそろえる', () => {
     expect(toIsoDate('2027/1/7')).toBe('2027-01-07');
     expect(toIsoDate('2027-01-07')).toBe('2027-01-07');
   });
-  it.each(['', '2026/2/31', '2026-99-99', '2026/1-5', '1/7'])('そろえられん物は null: %s', (d) => expect(toIsoDate(d)).toBeNull());
+  it.each(['', '2026/2/31', '2026-99-99', '2026/1-5', '1/7'])('そろえられない物は null: %s', (d) => expect(toIsoDate(d)).toBeNull());
 });
 
 describe('数', () => {

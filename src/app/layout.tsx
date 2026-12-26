@@ -10,7 +10,7 @@ export const metadata: Metadata = {
     title: "工程管理アプリ｜町工場デモ",
     description:
       "町工場のホワイトボード・Excel工程表を置き換える工程管理アプリのデモ。案件別進捗・機械稼働率・作業者負荷を1画面で可視化。",
-    url: "https://process-manager-demo.vercel.app",
+    url: "https://process-manager-demo.hirobuilds7.workers.dev",
     siteName: "工程管理アプリ デモ",
     locale: "ja_JP",
     type: "website",
@@ -50,7 +50,7 @@ export default function RootLayout({
               </a>
               <span className="text-slate-300">·</span>
               <a
-                href="https://sales-report-app.vercel.app"
+                href="https://sales-report-app.hirobuilds7.workers.dev"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="py-1 hover:text-blue-700 transition-colors underline decoration-slate-300 hover:decoration-blue-400 underline-offset-2"

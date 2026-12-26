@@ -39,5 +39,5 @@ export function jobsNotToday(jobs: Job[], processes: Process[], today: string) {
   return { late: rest.filter(isLate), later: rest.filter((x) => !isLate(x)) };
 }
 
-// 足す工程の順。件数+1 やと、1,3 と飛んどる案件で 3 が重なる
+// 足す工程の順。件数+1 だと、1,3 と飛んでいる案件で 3 が重なる
 export const nextOrder = (jobProcesses: Process[]) => Math.max(0, ...jobProcesses.map((p) => p.order)) + 1;

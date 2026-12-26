@@ -67,7 +67,7 @@ describe('Excel の桁区切りと全角の数', () => {
     const rows = check(`${put('1200')}\n${put('"1,200"')}`);
     expect(rows.map((r) => [r.quantity, r.errors, r.notes, r.skip])).toEqual([['1200', [], [], null], ['1200', [], [], 'same']]);
   });
-  it.each(['1,20', '1.200', '12,34'])('「%s」は違う数で入れず、読めんかった字を訳に出す', (text) => {
+  it.each(['1,20', '1.200', '12,34'])('「%s」は違う数で入れず、読めなかった字を訳に出す', (text) => {
     const [ok, bad] = check(`${A2}\n${put(`"${text}"`)}`);
     expect(ok.errors).toEqual([]);
     expect(bad).toMatchObject({ lineNum: 2, quantity: text, errors: [`数量「${text}」は読めません（1以上の整数で。例：1200）`] });
@@ -122,7 +122,7 @@ describe('数の上限', () => {
 
 describe('誤りの行の知らせ', () => {
   const bad = (n: number) => Array.from({ length: n }, () => A1.replace(',10,', ',"1,20",'));
-  it('入れんかった行の数と行番号を出す。5行を超えたら「など」、無ければ空', () => {
+  it('入れなかった行の数と行番号を出す。5行を超えたら「など」、無ければ空', () => {
     expect(failedText(check([HEAD, A1, ...bad(2)].join('\n')))).toBe('3・4行目の2行は、エラーのため入れていません。CSV を直して、もう一度選んでください（取り込み済みの行は飛ばします）');
     expect(failedText(check([HEAD, ...bad(7)].join('\n')))).toContain('2・3・4・5・6行目など7行は、');
     expect(failedText(check(`${HEAD}\n${A1}`))).toBe('');
@@ -154,6 +154,30 @@ describe('取り込み', () => {
     expect(plan.jobs).toEqual([]);
     expect(plan.processes.map((p) => p.name)).toEqual(['旋盤']);
     expect(plan.touched[0].id).toBe(after.jobs.at(-1)!.id);
+  });
+  describe('同じ日の同じ工程を、2台の機械で動かす CSV の2回目', () => {
+    const onB = A1.replace('旋盤A', '旋盤B');
+    const onC = A1.replace('旋盤A', 'フライスC');
+    const { after } = run([HEAD, A1, onB].join('\n'));
+    it('足した3台目だけが入る。もう1回取り込んでも増えない', () => {
+      const csv = [HEAD, A1, onB, onC].join('\n');
+      const rows = check(csv, after);
+      expect(rows.map((r) => [r.skip, r.again])).toEqual([
+        ['registered', null],
+        ['registered', null],
+        [null, '登録済みの同じ工程（機械が違う）とは別に足します'],
+      ]);
+      const next = run(csv, after, 2);
+      expect(next.plan.processes.map((p) => p.machineId)).toEqual(['m3']);
+      expect(run(csv, next.after, 3).plan.processes).toEqual([]);
+    });
+    it('機械を書き換えた行は、登録済みとして飛ばし、違いを知らせる', () => {
+      const rows = check([HEAD, onC, onB].join('\n'), after);
+      expect(rows.map((r) => [r.skip, r.notes])).toEqual([
+        ['registered', ['機械が登録と違います（登録のまま変えません）']],
+        ['registered', []],
+      ]);
+    });
   });
   it('1つのファイルの中の同じ行は、2つ目から飛ばす。機械がちがう行は別の工程', () => {
     expect(check([HEAD, A1, A1, A1.replace('旋盤A', '旋盤B')].join('\n')).map((r) => r.skip)).toEqual([null, 'same', null]);
@@ -187,8 +211,44 @@ describe('列の順の確かめ', () => {
   it.each([HEAD, '品名,得意先,個数,納期,作業,順番,設備,担当,予定時間（分）,予定日', '案件名,客先,数量,客先納期,工程名,工程順,機械名,担当者,所要時間,着手日'])('順が合っている見出しは、名が少し違っても黙って通す（%s）', (head) => {
     expect(columns(`${head}\n${A1}`)).toEqual({ stop: '', note: '' });
   });
-  it('見出しの無い CSV と、空のファイルは止めない', () => {
-    for (const text of [A1, '試験,東西工業,十,,切断,一,旋盤A,田中,三十分,', '']) expect(columns(text)).toEqual({ stop: '', note: '' });
+  it('空のファイルと、誤りだけの1行は止めない（行の誤りとして出る）', () => {
+    for (const text of ['試験,東西工業,十,,切断,一,旋盤A,田中,三十分,', '']) expect(columns(text)).toEqual({ stop: '', note: '' });
+  });
+  it('見出しの無い CSV は止めず、列の順を確かめていない事を知らせる', () => {
+    const { stop, note } = columns(`${A1}\n${A2}`);
+    expect(stop).toBe('');
+    expect(note).toContain('見出しの行が無いので、列の順は確かめていません');
+    expect(check(`${A1}\n${A2}`)).toHaveLength(2);
+  });
+  describe('見出しの上に題の行が在る CSV', () => {
+    const swapped = `${swap(HEAD, 3, 9)}\n${swap(A1, 3, 9)}`;
+    it.each([
+      ['題が1行', '12月の工程表,,,,,,,,,'],
+      ['題が1つの値だけ', '12月の工程表'],
+      ['題と、右上の日付', '工程表,,,,,,,,,2026/12/26'],
+      ['題と、まとめの見出し', '12月の工程表,,,,,,,,,\n案件,,,,工程,,機械,作業者,日程,'],
+    ])('%s：納期と予定日が逆なら止め、順が合っていれば上の行を飛ばして読む', (_, title) => {
+      expect(columns(`${title}\n${swapped}`).stop).toContain('4列目は「納期」の列ですが、見出しが「予定日」になっています');
+      const text = `${title}\n${HEAD}\n${A1}`;
+      const line = title.split('\n').length + 1;
+      expect(columns(text)).toEqual({ stop: '', note: `${line}行目を見出しと読みます。それより上の行は取り込みません。` });
+      expect(check(text).map((r) => [r.lineNum, r.errors])).toEqual([[line + 1, []]]);
+    });
+    it('見出しの名が1つも分からない時は、入れずに止める', () => {
+      for (const head of ['12月の工程表', '製番,お客,1日の個数,着工,内容,No,号機,氏名,分,引渡し']) {
+        expect(columns(`${head}\n${A1}`).stop).toContain('見出しの行が読めないので、列の順を確かめられません。2行目より上を');
+      }
+    });
+  });
+  it('数字で始まる見出しが在っても見出しと読み、逆なら止める', () => {
+    const head = HEAD.replace('数量', '1日の数量');
+    expect(columns(`${swap(head, 3, 9)}\n${swap(A1, 3, 9)}`).stop).toContain('4列目は「納期」');
+    expect(columns(`${head}\n${A1}`)).toEqual({ stop: '', note: '見出しの「1日の数量」は「数量」の列として読みます。違う時は、列の順を直してください。' });
+    expect(check(`${head}\n${A1}`)).toHaveLength(1);
+  });
+  it('工程の行の値が列の名と同じでも、見出しと読まない', () => {
+    const line = '品名,客先,10,2027-01-07,作業,1,旋盤A,田中,30,2026-12-24';
+    expect(check(`${line}\n${A1}`)).toHaveLength(2);
   });
   it('知らない名の見出しは、どの列として読むかを出す。両方とも知らない名で逆でも、黙っては通さない', () => {
     const { stop, note } = columns(`${HEAD.replace('納期', '着工').replace('予定日', '引渡し')}\n${A1}`);
@@ -227,8 +287,8 @@ describe('使わない値を黙って捨てない', () => {
   });
   it('登録済みで飛ばす行の、機械・作業者・予定時間のちがいも知らせる', () => {
     const { after } = run(`${HEAD}\n${A1}`);
-    const [same, moved] = check([A1, A1.replace('旋盤A,田中,30', '旋盤B,佐藤,45')].join('\n'), after);
-    expect(same).toMatchObject({ skip: 'registered', notes: [] });
+    expect(check(A1, after)[0]).toMatchObject({ skip: 'registered', notes: [] });
+    const [moved] = check(A1.replace('旋盤A,田中,30', '旋盤B,佐藤,45'), after);
     expect(moved).toMatchObject({ skip: 'registered', notes: ['機械・作業者・予定時間が登録と違います（登録のまま変えません）'] });
   });
   it('数量が同じなら、何も出さない', () => {

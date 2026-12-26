@@ -5,7 +5,7 @@ import { isCountText } from '@/lib/validate';
 const SKIP_LABEL = { registered: '登録済み', same: '前の行と同じ' };
 
 // CSV の下見。取り込む値は全部、切らずに出す（打ち間違いに、取り込む前に気づけるように）。
-// 1024px より狭い画面は表が入らんので、1行を1つの札にする
+// 1024px より狭い画面は表が入らないので、1行を1つの札にする
 export default function ImportPreview({ rows }: { rows: ImportRow[] }) {
   return (
     <>
@@ -118,7 +118,7 @@ function NewClient() {
   );
 }
 
-// 使わない値と、予定日だけ違う工程の知らせ。行そのものは、入れる・飛ばすのまま
+// 使わない値と、別に足す同じ工程の知らせ。行そのものは、入れる・飛ばすのまま
 function Notes({ row }: { row: ImportRow }) {
   const notes = row.again ? [...row.notes, row.again] : row.notes;
   if (notes.length === 0) return null;
