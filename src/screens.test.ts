@@ -166,6 +166,10 @@ describe('書き方', () => {
     expect(example.match(/<span class="whitespace-nowrap">/g)).toHaveLength(30);
     expect(example).not.toContain('break-all');
   });
+  it('開け閉めのボタンは、2度押しの2回目を見分けずに切り替えない', () => expect(having(/onClick=\{\(\) => set\w+\(!/)).toEqual([]));
+  it('開いて焦点を移す部品は、開いたボタンの2度目の押しを止める', () => {
+    expect(having(/(dialog|cancel)\.current\?\.focus\(\);(?!\s*ignoreNextPress\()/)).toEqual([]);
+  });
   it('控えは store からだけ触る（保存を止めたブラウザで、画面ごと落ちないように）', () => expect(having(/sessionStorage|localStorage/)).toEqual([]));
   it('白い字の下の緑は、読める濃さにする', () => expect(having(/bg-green-600/)).toEqual([]));
 });
