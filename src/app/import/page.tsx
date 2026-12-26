@@ -130,7 +130,7 @@ export default function ImportPage() {
           <li>同じ「案件名 + 客先 + 納期」の行は、1つの案件にまとめます。名前は字のまま比べます（全角と半角の違いも、別の名前です）。もう登録してある工程は、二重に入れずに飛ばします。</li>
           <li>登録してある工程の予定日は、ここでは変えられません（予定日を変えた行は、別の工程として足します）。同じ工程を別の機械でも動かす時は、登録済みの行を残したまま、行を足してください。</li>
         </ul>
-        <div className="bg-slate-50 border border-slate-200 rounded-md p-3 text-xs font-mono text-slate-700 space-y-1 lg:space-y-0">
+        <div className="bg-slate-100 rounded-md p-3 text-xs font-mono text-slate-700 space-y-1 lg:space-y-0">
           {/* 日付が決まるまでは、同じ長さの字で場所だけ取る（後で下がずれない） */}
           {(mounted ? SAMPLE_CSV : SAMPLE_CSV.replace(/\d/g, '0')).split('\n').slice(0, 3).map((line, i) => (
             <p key={i} className={`pl-4 -indent-4 break-all ${mounted ? '' : 'invisible'}`}>{line}</p>
