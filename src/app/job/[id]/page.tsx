@@ -5,6 +5,7 @@ import LateBadge from '@/components/LateBadge';
 import NotFoundOrLoading from '@/components/NotFoundOrLoading';
 import Link from 'next/link';
 import { useStore } from '@/lib/store';
+import { ignoreNextPress } from '@/lib/press';
 import { nextOrder } from '@/lib/summary';
 import { WORKERS, MACHINES, CURRENT_DATE } from '@/lib/sample-data';
 import type { ProcessStatus } from '@/lib/types';
@@ -106,7 +107,10 @@ export default function JobDetail({ params }: { params: Promise<{ id: string }> 
           <p className="text-sm font-medium text-slate-700">工程一覧</p>
           <button
             ref={addButton}
-            onClick={() => setShowAdd(!showAdd)}
+            onClick={() => {
+              if (!showAdd) ignoreNextPress(); // 2度押しで、開いた欄が閉じないように
+              setShowAdd(!showAdd);
+            }}
             className="text-xs bg-blue-600 hover:bg-blue-700 text-white rounded-md px-3 py-2.5 sm:py-1.5 flex items-center gap-1 transition-colors shadow-sm"
           >
             {showAdd ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}

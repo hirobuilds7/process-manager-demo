@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { ignoreNextPress } from '@/lib/press';
 import { addEntries, getState, SAVE_FAILED } from '@/lib/store';
@@ -127,13 +127,18 @@ export default function ImportPage() {
         <ul className="text-xs text-slate-600 mb-3 max-w-3xl list-disc pl-4 space-y-1 text-pretty">
           <li>見出しの次の行から、1行に1工程ずつ入れます。列は左から {COLUMN_ORDER} の順です（順が違うと取り込めません）。</li>
           <li>予定時間は分で入れます（3時間なら180）。見出しの単位が「時間」や「人日」の時は、取り込まずに止めます。</li>
-          <li>同じ「案件名 + 客先 + 納期」の行は、1つの案件にまとめます。名前は字のまま比べます（全角と半角の違いも、別の名前です）。もう登録してある工程は、二重に入れずに飛ばします。</li>
+          <li>同じ「案件名 + 客先 + 納期」の行は、1つの案件にまとめます。名前は字のまま比べます（全角と半角が違えば、別の名前です）。もう登録してある工程は、二重に入れずに飛ばします。</li>
           <li>登録してある工程の予定日は、ここでは変えられません（予定日を変えた行は、別の工程として足します）。同じ工程を別の機械でも動かす時は、登録済みの行を残したまま、行を足してください。</li>
         </ul>
         <div className="bg-slate-100 rounded-md p-3 text-xs font-mono text-slate-700 space-y-1 lg:space-y-0">
           {/* 日付が決まるまでは、同じ長さの字で場所だけ取る（後で下がずれない） */}
           {(mounted ? SAMPLE_CSV : SAMPLE_CSV.replace(/\d/g, '0')).split('\n').slice(0, 3).map((line, i) => (
-            <p key={i} className={`pl-4 -indent-4 break-all ${mounted ? '' : 'invisible'}`}>{line}</p>
+            <p key={i} className={`pl-4 -indent-4 ${mounted ? '' : 'invisible'}`}>
+              {/* 値の途中では折らず、カンマの後だけで折る */}
+              {line.split(/(?<=,)/).map((value, at) => (
+                <Fragment key={at}><span className="whitespace-nowrap">{value}</span><wbr /></Fragment>
+              ))}
+            </p>
           ))}
         </div>
         <p className="text-xs text-slate-500 mt-3 max-w-3xl text-pretty">

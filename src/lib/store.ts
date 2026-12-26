@@ -37,7 +37,8 @@ export function getState(): State {
   if (snapshot) return snapshot;
   // 客先の無い案件と、案件の無い工程は出さない（控えの一部だけが壊れた時に、名前の所が空になる）
   const clients = [...CLIENTS, ...loadClients()];
-  const jobs = [...JOBS, ...loadJobs()].filter((j) => clients.some((c) => c.id === j.clientId));
+  const clientIds = new Set(clients.map((c) => c.id));
+  const jobs = [...JOBS, ...loadJobs()].filter((j) => clientIds.has(j.clientId));
   const jobIds = new Set(jobs.map((j) => j.id));
   const processes = loadProcesses().filter((p) => jobIds.has(p.jobId));
   return (snapshot = { loaded: true, processes, jobs, clients, resets, unsaved: fallback !== null });

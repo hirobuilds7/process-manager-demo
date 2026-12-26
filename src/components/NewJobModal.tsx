@@ -50,6 +50,7 @@ export default function NewJobModal({
   useEffect(() => {
     const opener = document.activeElement;
     dialog.current?.focus();
+    ignoreNextPress(); // 開いたボタンの2度押しが、窓の外を押した事になって閉じないように
     return () => {
       if (opener instanceof HTMLElement) opener.focus();
       ignoreNextPress();
@@ -229,7 +230,7 @@ export default function NewJobModal({
         </div>
 
         {sameJob && (
-          <div className="shrink-0 px-5 pb-3">
+          <div className="shrink-0 border-t border-slate-200 px-5 pt-2 pb-3">
             <InputError>
               客先・案件名・納期が同じ案件が、もうあります。工程を足す時は、
               <Link href={`/job/${sameJob.id}`} className="underline underline-offset-2 hover:text-red-900">
@@ -240,14 +241,14 @@ export default function NewJobModal({
           </div>
         )}
         {otherDues.length > 0 && (
-          <div className="shrink-0 px-5 pb-3">
+          <div className="shrink-0 border-t border-slate-200 px-5 pt-2 pb-3">
             <p role="status" className="mt-1 text-xs text-orange-700 text-pretty">
               客先と案件名が同じ案件が、納期 {dateList(otherDues)} でもうあります。このまま追加すると、別の案件になります。
             </p>
           </div>
         )}
         {saveFailed && (
-          <div className="shrink-0 px-5 pb-3">
+          <div className="shrink-0 border-t border-slate-200 px-5 pt-2 pb-3">
             <InputError>{SAVE_FAILED}</InputError>
           </div>
         )}

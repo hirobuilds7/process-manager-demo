@@ -161,6 +161,11 @@ describe('書き方', () => {
   it('前の納期の案件が無い時は、その入口を案内しない', () => {
     expect(readFileSync('src/app/import/page.tsx', 'utf8')).toContain("{imported.older.length > 0 ? '前の納期の案件' : '下の、要らない方の案件'}を開いて");
   });
+  it('CSV の例は、値の途中で折らない', () => {
+    const example = /font-mono[^]*?<\/div>/.exec(importPage)![0];
+    expect(example.match(/<span class="whitespace-nowrap">/g)).toHaveLength(30);
+    expect(example).not.toContain('break-all');
+  });
   it('控えは store からだけ触る（保存を止めたブラウザで、画面ごと落ちないように）', () => expect(having(/sessionStorage|localStorage/)).toEqual([]));
   it('白い字の下の緑は、読める濃さにする', () => expect(having(/bg-green-600/)).toEqual([]));
 });

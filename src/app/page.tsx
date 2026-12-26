@@ -307,7 +307,9 @@ function JobGroup({
       }`}
     >
       <button
-        onClick={() => setOpen(!open)}
+        onClick={(e) => {
+          if (e.detail < 2) setOpen(!open); // ダブルクリックの2度目で、元に戻らないように
+        }}
         aria-expanded={open}
         className="w-full flex items-center gap-3 px-4 py-3 hover:bg-slate-50/70 transition-colors text-left"
       >

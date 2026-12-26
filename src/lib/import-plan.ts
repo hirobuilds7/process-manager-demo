@@ -106,6 +106,7 @@ const UNITS = [
     rest: (text: string) => text.replace(/数量?|個数|台数/, ''),
     other: /[千百万]|ダース|グロス|^k個?$|[×x]\d|([2-9]|\d\d)個/i,
     own: null,
+    mixed: null,
     clear: /^(個数?|本|枚|台|点|セット|pcs?)?$/i,
     read: '1個ずつの数として読みます（3なら3個）。千個や箱で入れている時は、値を個数に直し、見出しを「数量」にして、もう一度選んでください。',
     how: '数量は、1個ずつの数で読みます。値を1個ずつの数に直し（例：3000）、見出しを「数量」にして',
@@ -116,8 +117,10 @@ const UNITS = [
       const rest = text.replace(/(予定|所要|作業|標準|見積り?|段取り?|加工|合計)(時間|工数)数?/g, '');
       return rest === text ? text.replace(/(時間|工数)数?/, '') : rest;
     },
-    other: /時間|人・?[日時]|[×x]\d|人工|人月|日数|秒|^[日週月時]$|時[:・/,、と]?分|(?<![a-z])(h{1,2}|mh|hrs?|hours?|s|secs?|seconds?|d|days?)(?![a-z])/i,
-    own: /(?<![\d:]|時間?[:・/,、と]?)分|(?<![a-z]|(h{1,2}|hrs?|hours?)[:・/])(min|mins|minutes?)(?![a-z])/i, // 「時・分」の分は、分だけの単位ではない
+    other: /時間|人・?[日時]|[×x]\d|人工|人月|日数|秒|^[日週月時]$|(?<![a-z])(h{1,2}|mh|hrs?|hours?|s|secs?|seconds?|d|days?)(?![a-z])/i,
+    own: /(?<!\d)分|(?<![a-z])(min|mins|minutes?)(?![a-z])/i,
+    // 時と分を並べた書き方（時:分・時間と分・○時間○分・h min）。分だけの単位ではないので、own があっても止める
+    mixed: /[([【〔][^)\]】〕]*(時間?([^はを()\[\]【】〔〕]{0,2}|または)分|h(ours?|rs?)?[^a-z]{0,3}m(in(ute)?s?)?(?![a-z]))|時間?([・,、と~+-]|または)分|時[:/]?分/i,
     clear: /^(分|min|mins|minutes?)$/i,
     read: '分として読みます（3なら3分）。時間や人日で入れている時は、値を分に直し（3時間なら180）、見出しを「予定時間（分）」にして、もう一度選んでください。',
     how: '予定時間は、分で読みます。値を分の数だけに直し（例：180）、見出しを「予定時間（分）」にして',
@@ -127,9 +130,11 @@ type Unit = (typeof UNITS)[number];
 const unitOf = (unit: Unit, cell: string) => unit.rest(headingText(cell)).replace(/^[([【〔/_:]+|[)\]】〕]+$|単位[:は]?/g, '');
 const isOtherUnit = (unit: Unit, cell: string) => {
   const text = unitOf(unit, cell);
-  return unit.other.test(text) && !unit.own?.test(text);
+  return (unit.other.test(text) && !unit.own?.test(text)) || (unit.mixed?.test(headingText(cell)) ?? false);
 };
-const isClearUnit = (unit: Unit, cell: string) => ['', '予定時間'].includes(headingText(cell)) || unit.clear.test(unitOf(unit, cell));
+// 「時間/分」は「時間（分）」とも「時と分」とも読めるので、止めずに、どう読むかを知らせる
+const isClearUnit = (unit: Unit, cell: string) =>
+  ['', '予定時間'].includes(headingText(cell)) || (unit.clear.test(unitOf(unit, cell)) && !/^時間[:/]分$/.test(headingText(cell)));
 
 const VALUES = [2, 3, 5, 8, 9]; // 数と日付の列
 const DATES = [3, 9];
@@ -396,13 +401,15 @@ export function checkRows(lines: CsvLine[], registered: Registered): ImportRow[]
     const job = jobByKey.get(key);
     if (!job) {
       const had = otherJobsOf(row.jobName, row.clientName, row.dueDate, registered).map((j) => j.dueDate);
-      const before = [...firstRows.values()].filter((r) => r.jobName === row.jobName && r.clientName === row.clientName && r.dueDate !== row.dueDate);
+      if (!firstRows.has(key)) firstRows.set(key, row);
+      // 比べる相手は、この案件より先に出た案件だけ（後から出た案件とも比べると、行の並びで件数が変わる）
+      const seenJobs = [...firstRows.values()];
+      const before = seenJobs.slice(0, seenJobs.indexOf(firstRows.get(key)!)).filter((r) => r.jobName === row.jobName && r.clientName === row.clientName && r.dueDate !== row.dueDate);
       const others = [
         ...(had.length > 0 ? [`登録済みの同じ名前の案件（納期 ${dateList(had)}）`] : []),
         ...(before.length > 0 ? [`${lineList(before)}の同じ名前の案件（納期 ${dateList(before.map((r) => r.dueDate))}）`] : []),
       ];
       if (others.length > 0 && !row.skip) row.otherJob = `${others.join('、')}とは別の案件として足します`;
-      if (!firstRows.has(key)) firstRows.set(key, row);
     }
     const first = firstRows.get(key);
     const used = job?.quantity ?? Number(first?.quantity);
@@ -468,5 +475,12 @@ export function planImport(rows: ImportRow[], registered: Registered, stamp: num
   });
   // 今回工程を足した案件は、消してよい「前の納期の案件」に入れない
   plan.older = plan.older.filter((o) => !plan.touched.some((t) => t.id === o.id));
+  // 知らせが「下の案件を開いて」と言う案件（納期だけ違う案件と、同じ工程を足した案件）を先に並べる。入口は数を絞って出すため
+  const nameOf = (j: { name: string; clientName: string }) => JSON.stringify([j.name, j.clientName]);
+  const sameNames = new Map<string, number>();
+  for (const t of plan.touched) sameNames.set(nameOf(t), (sameNames.get(nameOf(t)) ?? 0) + 1);
+  const againJobs = new Set(rows.filter((r) => isReady(r) && r.again !== null).map((r) => jobByKey.get(rowJobKey(r))?.id));
+  const isTold = (t: JobLink) => sameNames.get(nameOf(t))! > 1 || againJobs.has(t.id);
+  plan.touched = [...plan.touched.filter(isTold), ...plan.touched.filter((t) => !isTold(t))];
   return plan;
 }
