@@ -96,16 +96,12 @@ export default function ProcessDetail({ params }: { params: Promise<{ id: string
       ? '明日'
       : process.scheduledDate.slice(5).replace('-', '/');
 
-  // 押したボタンの後始末。2度押しの2回目が、位置を移した先のボタンや、上がってきた「この工程を消す」に当たらないようにする
-  const pressed = () => {
-    ignoreNextPress();
-    setMoveFocus((n) => n + 1);
-  };
   const notSaved = { message: '保存できず、変わっていません', variant: 'red' } as const;
   const update = (status: ProcessStatus, message: string, variant: 'blue' | 'green' | 'red') => {
     if (!updateProcessStatus(id, status)) return setToast(notSaved);
     setToast({ message, variant });
-    pressed();
+    ignoreNextPress('keyboard'); // 2度押しの2回目が、位置を移した先のボタンに当たらないように
+    setMoveFocus((n) => n + 1);
   };
   const handleStart = () => update('in_progress', '工程を開始しました', 'blue');
   const handleComplete = () => update('completed', '工程を完了しました', 'green');
@@ -114,7 +110,8 @@ export default function ProcessDetail({ params }: { params: Promise<{ id: string
     if (!status) return setToast(notSaved);
     const message = `完了を取り消し、「${STATUS_LABEL[status]}」に戻しました`;
     setToast({ message: process.actualMinutes === null ? message : `${message}。実績時間は、次に完了した時に数え直します`, variant: 'gray' });
-    pressed();
+    ignoreNextPress(); // 消えた行の下から上がってくる「この工程を消す」にも当たらないように
+    setMoveFocus((n) => n + 1);
   };
   const handleDelay = () => update('delayed', '遅延として報告しました', 'red');
   const handleRemove = () => {

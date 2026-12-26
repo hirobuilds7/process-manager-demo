@@ -5,8 +5,10 @@ const IGNORE_MS = 500;
 // 押すと、その場の部品が消えて下の行が上がってくる所で使う。
 // ダブルクリックの2度目が、上がってきた別の行に当たって画面が移るのを防ぐ。
 // 押し下げ（mousedown）も止める（通すと、何も無い所を押した事になってキーボードの位置が消える）
-export function ignoreNextPress() {
+// from が 'keyboard' の時は、キーボードで押した分だけ止める（すぐ次に押した、別のボタンのクリックは通す）
+export function ignoreNextPress(from: 'any' | 'keyboard' = 'any') {
   const stop = (e: Event) => {
+    if (from === 'keyboard' && (e as MouseEvent).detail > 0) return;
     e.preventDefault();
     e.stopPropagation();
   };
