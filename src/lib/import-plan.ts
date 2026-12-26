@@ -89,19 +89,26 @@ const DATES = [3, 9];
 const isStep = (cells: string[]) =>
   VALUES.filter((i) => (DATES.includes(i) ? toIsoDate : toCountText)(cells[i] ?? '') !== null).length >= 2;
 
-// 見出しの行と、最初の工程の行が何番目か（無ければ -1）。見出しは、最初の工程の行より上で、列の名がいちばん多い行。
+// 見出しの行と、最初の工程の行が何番目か（無ければ -1）。見出しは、工程の行より上で、列の名がいちばん多い行。
 // 列の名が3つ以上在るか、数と日付の列に名が在って数字で始まる値が無い行だけを、見出しと見る
-// （ほかの行まで見出し扱いにすると、数を全部まちがえた行が黙って消える）
+// （ほかの行まで見出し扱いにすると、数を全部まちがえた行が黙って消える）。
+// 題の行に数と日付が並ぶと工程の行に見えるので、上に無ければ、その下からも列の名が3つ以上在る行を探す
 function findHeader(lines: CsvLine[]): { header: number; firstStep: number } {
-  const firstStep = lines.findIndex((l) => isStep(l.cells));
+  const steps = lines.map((l) => isStep(l.cells));
+  const firstStep = steps.indexOf(true);
   let header = -1;
   let most = 0;
-  lines.slice(0, firstStep < 0 ? undefined : firstStep).forEach(({ cells }, i) => {
+  for (const [i, { cells }] of lines.entries()) {
+    if (steps[i]) {
+      if (header >= 0) break;
+      continue;
+    }
     const count = new Set(cells.map(columnOf).filter((c) => c >= 0)).size;
     const values = VALUES.map((v) => cells[v] ?? '');
     const named = values.some((v) => columnOf(v) >= 0) && !values.some((v) => /^\d/.test(v));
-    if ((count >= 3 || named) && count > most) [header, most] = [i, count];
-  });
+    const above = firstStep < 0 || i < firstStep;
+    if ((count >= 3 || (above && named)) && count > most) [header, most] = [i, count];
+  }
   return { header, firstStep };
 }
 
