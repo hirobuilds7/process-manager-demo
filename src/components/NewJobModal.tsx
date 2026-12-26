@@ -4,11 +4,12 @@ import Link from 'next/link';
 import { X } from 'lucide-react';
 import InputError from '@/components/InputError';
 import { outsidePress, tabTarget } from '@/lib/modal';
-import { buildNewJob, canAddJob, findSameJob, NEW_CLIENT, type NewJobForm } from '@/lib/new-job';
+import { buildNewJob, canAddJob, findSameJob, otherDuesOf, NEW_CLIENT, type NewJobForm } from '@/lib/new-job';
 import { dayFromToday, MACHINES, WORKERS } from '@/lib/sample-data';
 import { SAVE_FAILED } from '@/lib/store';
 import { ignoreNextPress } from '@/lib/press';
 import type { Client, Job } from '@/lib/types';
+import { dateList } from '@/lib/import-plan';
 import { countError, dateError, MAX_MINUTES, MAX_QUANTITY } from '@/lib/validate';
 
 export default function NewJobModal({
@@ -38,6 +39,7 @@ export default function NewJobModal({
 
   const isNewClient = form.clientId === NEW_CLIENT;
   const sameJob = findSameJob(form, existingClients, existingJobs);
+  const otherDues = sameJob ? [] : otherDuesOf(form, existingClients, existingJobs);
   const canSave = canAddJob(form) && !sameJob;
   const quantityError = countError(form.quantity, MAX_QUANTITY, '個');
   const minutesError = countError(form.estimated, MAX_MINUTES, '分');
@@ -228,6 +230,13 @@ export default function NewJobModal({
               </Link>
               を開いてください。別の案件の時は、案件名か納期を変えてください。
             </InputError>
+          </div>
+        )}
+        {otherDues.length > 0 && (
+          <div className="px-5 pb-3">
+            <p role="status" className="mt-1 text-xs text-orange-700 text-pretty">
+              客先と案件名が同じ案件が、納期 {dateList(otherDues)} でもうあります。このまま追加すると、別の案件になります。
+            </p>
           </div>
         )}
         {saveFailed && (

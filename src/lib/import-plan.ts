@@ -20,6 +20,7 @@ export type ImportRow = {
   errors: string[]; // 入れられない理由
   notes: string[]; // 使わない値の知らせ（行は入れる・飛ばすのまま）
   again: string | null; // 予定日か機械などが違う同じ工程が、登録かこのファイルの前の行に在る時の知らせ（行は別の工程として入れる）
+  otherJob: string | null; // 納期だけ違う同じ名前の案件が、登録かこのファイルの前の行に在る時の知らせ（別の案件として足す）
   newClient: boolean; // 登録に無い客先（取り込むと、新しく足す）
   skip: 'registered' | 'same' | null; // 登録済みの工程／このファイルの前の行と同じ
 };
@@ -38,7 +39,14 @@ const processKey = (job: string, name: string, order: number, scheduledDate: str
   JSON.stringify([job, name, order, scheduledDate]);
 // 予定日だけ動かした行を見つける鍵
 const stepKey = (job: string, name: string, order: number) => JSON.stringify([job, name, order]);
-const rowJobKey = (r: ImportRow) => jobKey(r.jobName, r.clientName, r.dueDate);
+export const rowJobKey = (r: ImportRow) => jobKey(r.jobName, r.clientName, r.dueDate);
+
+// 客先と案件名が同じで、納期だけ違う登録済みの案件の納期（早い順）
+export function otherDueDates(name: string, clientName: string, dueDate: string, { jobs, clients }: Pick<Registered, 'jobs' | 'clients'>): string[] {
+  const ids = new Set(clients.filter((c) => c.name === clientName).map((c) => c.id));
+  const dates = jobs.filter((j) => j.name === name && ids.has(j.clientId) && j.dueDate !== dueDate).map((j) => j.dueDate);
+  return [...new Set(dates)].sort();
+}
 
 function keysOf({ jobs, clients, processes }: Registered) {
   const clientNames = new Map(clients.map((c) => [c.id, c.name]));
@@ -259,7 +267,7 @@ function readCount(name: string, text: string, max: number, unit: string, how: s
 }
 
 const lineList = (rows: ImportRow[]) => `${rows.slice(0, 3).map((r) => `${r.lineNum}行目`).join('・')}${rows.length > 3 ? 'など' : ''}`;
-const dateList = (all: string[]) => {
+export const dateList = (all: string[]) => {
   const dates = [...new Set(all)];
   return `${dates.slice(0, 3).join('・').replaceAll('-', '/')}${dates.length > 3 ? 'など' : ''}`;
 };
@@ -324,6 +332,7 @@ export function checkRows(lines: CsvLine[], registered: Registered): ImportRow[]
       errors,
       notes: [],
       again: null,
+      otherJob: null,
       newClient: clientName !== '' && !clientNames.has(clientName),
       skip: null,
     };
@@ -378,7 +387,16 @@ export function checkRows(lines: CsvLine[], registered: Registered): ImportRow[]
     }
 
     const job = jobByKey.get(key);
-    if (!job && !firstRows.has(key)) firstRows.set(key, row);
+    if (!job) {
+      const had = otherDueDates(row.jobName, row.clientName, row.dueDate, registered);
+      const before = [...firstRows.values()].filter((r) => r.jobName === row.jobName && r.clientName === row.clientName && r.dueDate !== row.dueDate);
+      const others = [
+        ...(had.length > 0 ? [`登録済みの同じ名前の案件（納期 ${dateList(had)}）`] : []),
+        ...(before.length > 0 ? [`${lineList(before)}の同じ名前の案件（納期 ${dateList(before.map((r) => r.dueDate))}）`] : []),
+      ];
+      if (others.length > 0 && !row.skip) row.otherJob = `${others.join('、')}とは別の案件として足します`;
+      if (!firstRows.has(key)) firstRows.set(key, row);
+    }
     const first = firstRows.get(key);
     const used = job?.quantity ?? Number(first?.quantity);
     if (Number(row.quantity) !== used) {

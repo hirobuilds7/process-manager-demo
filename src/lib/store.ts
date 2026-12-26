@@ -154,9 +154,9 @@ export function updateProcessStatus(id: string, status: ProcessStatus): boolean 
 // 「開始」「完了」「遅延報告」の押しまちがいを、押す前の姿に戻す（実績は、次に完了した時に数え直す）。
 // 見本で最初からその状態の工程は、押す前が分からないので、
 // 「進行中」は「予定」へ。「完了」と「遅延」は、開始の記録があれば「進行中」、無ければ「予定」へ戻す。
-// 戻した先の状態を返す。戻す物が無い時と、保存できなかった時は null（中身は前のまま）
-export function undoProgress(id: string): ProcessStatus | null {
-  let status: ProcessStatus | null = null;
+// 戻した先の姿を返す。戻す物が無い時と、保存できなかった時は null（中身は前のまま）
+export function undoProgress(id: string): ProcessProgress | null {
+  let undone: ProcessProgress | null = null;
   const updated = loadProcesses().map((p) => {
     if (p.id !== id || p.status === 'pending') return p;
     const { before, ...rest } = p;
@@ -166,10 +166,10 @@ export function undoProgress(id: string): ProcessStatus | null {
     const back: ProcessProgress = isProgress(last)
       ? progressOf(last as Process)
       : { status: started ? 'in_progress' : 'pending', startedAt: started ? p.startedAt : null, completedAt: null, actualMinutes: null };
-    status = back.status;
+    undone = back;
     return { ...rest, ...back, ...(steps.length > 1 && { before: steps.slice(0, -1) }) };
   });
-  return saveAll([[STORAGE_KEY, updated]]) ? status : null;
+  return saveAll([[STORAGE_KEY, updated]]) ? undone : null;
 }
 
 // 保存できなかった時は false（1件も足さない）

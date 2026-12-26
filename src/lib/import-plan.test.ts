@@ -75,6 +75,25 @@ describe('Excel の桁区切りと全角の数', () => {
   });
 });
 
+describe('納期だけ違う同じ名前の案件', () => {
+  const csv = [HEAD, A1, A2].join('\n');
+  const moved = csv.replaceAll('2027-01-07', '2027-01-10');
+  it('登録済みの案件とは別に足す事を、行ごとに知らせる', () => {
+    const { after } = run(csv);
+    const rows = check(moved, after);
+    expect(rows.map((r) => [r.skip, r.otherJob])).toEqual(Array(2).fill([null, '登録済みの同じ名前の案件（納期 2027/01/07）とは別の案件として足します']));
+    expect(run(moved, after, 2).plan.jobs).toHaveLength(1);
+  });
+  it('同じ CSV の中で納期が2つに割れている時も知らせる', () => {
+    expect(check([HEAD, A1, A2.replace('2027-01-07', '2027-01-10')].join('\n')).map((r) => r.otherJob)).toEqual([null, '2行目の同じ名前の案件（納期 2027/01/07）とは別の案件として足します']);
+  });
+  it('もう登録してある案件の行と、客先が違う案件には出さない', () => {
+    const both = run(moved, run(csv).after, 2).after;
+    expect(check([csv, ...moved.split('\n').slice(1)].join('\n'), both).map((r) => [r.skip, r.otherJob])).toEqual(Array(4).fill(['registered', null]));
+    expect(check(moved.replaceAll('東西工業', '北南製作所'), run(csv).after).map((r) => r.otherJob)).toEqual([null, null]);
+  });
+});
+
 describe('予定日だけ動かした行', () => {
   const after = run(`${HEAD}\n${A1}\n${A2}`).after;
   const moved = A2.replace('2026-12-25', '2026-12-28');

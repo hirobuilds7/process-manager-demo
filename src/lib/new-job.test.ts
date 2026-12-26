@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildNewJob, canAddJob, findSameJob, NEW_CLIENT, type NewJobForm } from './new-job';
+import { buildNewJob, canAddJob, findSameJob, otherDuesOf, NEW_CLIENT, type NewJobForm } from './new-job';
 import { CLIENTS, JOBS } from './sample-data';
 
 const form: NewJobForm = {
@@ -33,6 +33,16 @@ describe('新規案件', () => {
     expect([same, typed].map((f) => findSameJob(f, CLIENTS, JOBS)?.id)).toEqual([had.id, had.id]);
     for (const other of [{ dueDate: '2030-01-01' }, { jobName: '別の案件' }, { clientId: NEW_CLIENT }]) {
       expect(findSameJob({ ...same, ...other }, CLIENTS, JOBS)).toBeUndefined();
+    }
+  });
+  it('納期だけ違う同じ名前の案件が在る時は、その納期を知らせる（足す事はできる）', () => {
+    const [had] = JOBS;
+    const moved = { ...form, clientId: had.clientId, jobName: ` ${had.name} `, dueDate: '2030-01-01' };
+    const typed = { ...moved, clientId: NEW_CLIENT, newClientName: CLIENTS.find((c) => c.id === had.clientId)!.name };
+    expect([moved, typed].map((f) => otherDuesOf(f, CLIENTS, JOBS))).toEqual([[had.dueDate], [had.dueDate]]);
+    expect(canAddJob(moved)).toBe(true);
+    for (const other of [{ dueDate: had.dueDate }, { dueDate: '' }, { jobName: '別の案件' }, { clientId: NEW_CLIENT }]) {
+      expect(otherDuesOf({ ...moved, ...other }, CLIENTS, JOBS)).toEqual([]);
     }
   });
   it('数量と予定時間は、上限を越えたら足せない', () => {

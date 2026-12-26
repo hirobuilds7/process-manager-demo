@@ -118,9 +118,9 @@ function NewClient() {
   );
 }
 
-// 使わない値、別に足す同じ工程、納期より後の予定日の知らせ。行そのものは、入れる・飛ばすのまま
+// 使わない値、別に足す同じ名前の案件と同じ工程、納期より後の予定日の知らせ。行そのものは、入れる・飛ばすのまま
 function Notes({ row }: { row: ImportRow }) {
-  const notes = row.again ? [...row.notes, row.again] : [...row.notes];
+  const notes = [...row.notes, row.otherJob, row.again].filter((note) => note !== null);
   if (isReady(row) && row.scheduledDate > row.dueDate) notes.push('予定日が納期より後です');
   if (notes.length === 0) return null;
   return (

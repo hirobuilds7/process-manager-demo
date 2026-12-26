@@ -111,10 +111,17 @@ export default function ProcessDetail({ params }: { params: Promise<{ id: string
   const handleStart = (e: React.MouseEvent) => update(e, 'in_progress', '工程を開始しました', 'blue');
   const handleComplete = (e: React.MouseEvent) => update(e, 'completed', '工程を完了しました', 'green');
   const handleUndo = (e: React.MouseEvent) => {
-    const status = undoProgress(id);
-    if (!status) return setToast(notSaved);
-    const message = `${PRESSED_LABEL[process.status]}を取り消し、「${STATUS_LABEL[status]}」に戻しました`;
-    setToast({ message: process.actualMinutes === null ? message : `${message}。実績時間は、次に完了した時に数え直します`, variant: 'gray' });
+    const back = undoProgress(id);
+    if (!back) return setToast(notSaved);
+    const message = `${PRESSED_LABEL[process.status]}を取り消し、「${STATUS_LABEL[back.status]}」に戻しました`;
+    // 消える記録がある時は、いつ入り直すかも知らせる
+    const lost =
+      process.actualMinutes !== null
+        ? '。実績時間は、次に完了した時に数え直します'
+        : process.startedAt !== null && back.startedAt === null
+        ? '。開始の時刻は、次に開始した時に入れ直します'
+        : '';
+    setToast({ message: message + lost, variant: 'gray' });
     ignoreNextPress(); // 2度押しの2回目が、もう1つ前の取り消しや、上がってくる「この工程を消す」に当たらないように
     if (byKeyboard(e)) setMoveFocus((n) => n + 1);
   };

@@ -7,7 +7,7 @@ import ImportPreview from '@/components/ImportPreview';
 import Message from '@/components/Message';
 import { dayFromToday, MACHINES, WORKERS } from '@/lib/sample-data';
 import { decodeCsv, parseCsv } from '@/lib/csv';
-import { checkColumns, checkRows, COLUMN_ORDER, failedText, isReady, planImport, type ImportPlan, type ImportRow } from '@/lib/import-plan';
+import { checkColumns, checkRows, COLUMN_ORDER, failedText, isReady, planImport, rowJobKey, type ImportPlan, type ImportRow } from '@/lib/import-plan';
 import { ChevronLeft, Upload, FileText, CheckCircle, AlertTriangle } from 'lucide-react';
 
 const SAMPLE_CSV = `案件名,客先,数量,納期,工程名,順,機械,作業者,予定時間,予定日
@@ -25,7 +25,7 @@ export default function ImportPage() {
   const [notice, setNotice] = useState('');
   const [columnNote, setColumnNote] = useState('');
   const [imported, setImported] = useState<
-    (ImportPlan & { skipped: number; noted: number; again: number; failed: string; invalid: ImportRow[] }) | null
+    (ImportPlan & { skipped: number; noted: number; again: number; otherJobs: number; failed: string; invalid: ImportRow[] }) | null
   >(null);
 
   // 押したボタンは下見と一緒に消えるので、完了の知らせへキーボードの位置を移す（読み上げもここから）
@@ -72,13 +72,16 @@ export default function ImportPage() {
   const invalidRows = rows.filter((r) => r.errors.length > 0);
   const skippedRows = rows.filter((r) => r.skip !== null);
   const notedRows = rows.filter((r) => r.notes.length > 0);
+  const otherJobs = new Set(rows.filter((r) => r.otherJob !== null).map(rowJobKey)).size;
   const againRows = rows.filter((r) => r.again !== null);
   const lateRows = validRows.filter((r) => r.scheduledDate > r.dueDate);
   const newClients = new Set(validRows.filter((r) => r.newClient).map((r) => r.clientName)).size;
 
   const counts = [
+    `有効 ${validRows.length}`,
     newClients > 0 && `新しい客先 ${newClients}`,
     skippedRows.length > 0 && `飛ばす ${skippedRows.length}`,
+    otherJobs > 0 && `納期違いの案件 ${otherJobs}`,
     againRows.length > 0 && `有効のうち同じ工程あり ${againRows.length}`,
     notedRows.length > 0 && `使わない値あり ${notedRows.length}`,
     lateRows.length > 0 && `納期より後 ${lateRows.length}`,
@@ -94,7 +97,7 @@ export default function ImportPage() {
     }
     ignoreNextPress();
     setNotice('');
-    setImported({ ...plan, skipped: skippedRows.length, noted: notedRows.length, again: againRows.length, failed: failedText(rows), invalid: invalidRows });
+    setImported({ ...plan, skipped: skippedRows.length, noted: notedRows.length, again: againRows.length, otherJobs, failed: failedText(rows), invalid: invalidRows });
     setRows([]);
     setColumnNote('');
   };
@@ -190,6 +193,14 @@ export default function ImportPage() {
               一覧で確認
             </Link>
           </div>
+          {imported.otherJobs > 0 && (
+            <p className="mt-2 flex items-start gap-2 text-sm font-medium text-orange-800">
+              <AlertTriangle className="w-5 h-5 shrink-0" />
+              <span className="min-w-0 text-pretty">
+                納期だけ違う同じ名前の案件 {imported.otherJobs}件は、別の案件として足しました。納期を変えただけの時は、前の納期の案件を開いて工程を押すと、1件ずつ消せます。
+              </span>
+            </p>
+          )}
           {imported.again > 0 && (
             <p className="mt-2 flex items-start gap-2 text-sm font-medium text-orange-800">
               <AlertTriangle className="w-5 h-5 shrink-0" />
@@ -247,11 +258,10 @@ export default function ImportPage() {
         <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
             <p className="text-sm font-medium text-slate-700">
-              プレビュー（{rows.length}行 / 有効 {validRows.length}
-              {counts.map((text) => (
-                <span key={text} className="inline-block whitespace-pre"> · {text}</span>
+              プレビュー（{rows.length}行 / {/* 区切りの点は前の語に付ける（折れた時に、行の頭へ来ないように） */}
+              {counts.map((text, i) => (
+                <span key={text} className="inline-block whitespace-pre">{text}{i < counts.length - 1 ? ' · ' : '）'}</span>
               ))}
-              ）
             </p>
             <button
               onClick={handleImport}
