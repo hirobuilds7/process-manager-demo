@@ -50,8 +50,8 @@ for ($i = 1; $i -le 30; $i++) {
 }
 if (-not $ready) { Write-Error "90秒待っても 200 が返りません。デプロイを確認してください" }
 
-# /job/j1 の "j1" は src/lib/sample-data.ts の JOBS にある ID（j1〜j6）。
-#   無い ID は 404 になる。
+# /job/j1 の "j1" は src/lib/sample-data.ts の JOBS にある ID（j1〜j7）。
+#   無い ID でも 200 で「見つかりません」の画面になる＝ここでは画面が返るかだけを見る。案件の中身はブラウザで開いて確かめる。
 $paths = @("/", "/dashboard", "/import", "/job/j1", "/process/p1")
 $fail = 0
 foreach ($p in $paths) {

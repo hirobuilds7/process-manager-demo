@@ -108,7 +108,7 @@ const UNITS = [
     own: null,
     clear: /^(個数?|本|枚|台|点|セット|pcs?)?$/i,
     read: '1個ずつの数として読みます（3なら3個）。千個や箱で入れている時は、値を個数に直し、見出しを「数量」にして、もう一度選んでください。',
-    how: '数量は、1個ずつの数で読みます。値を個数に直し（3千個なら3000）、見出しを「数量」にして',
+    how: '数量は、1個ずつの数で読みます。値を1個ずつの数に直し（例：3000）、見出しを「数量」にして',
   },
   {
     at: 8,
@@ -116,11 +116,11 @@ const UNITS = [
       const rest = text.replace(/(予定|所要|作業|標準|見積り?|段取り?|加工|合計)(時間|工数)数?/g, '');
       return rest === text ? text.replace(/(時間|工数)数?/, '') : rest;
     },
-    other: /時間|人・?[日時]|[×x]\d|人工|人月|日数|秒|^[日週月時]$|時:?分|(?<![a-z])(h{1,2}|mh|hrs?|hours?|s|secs?|seconds?|d|days?)(?![a-z])/i,
-    own: /(?<![\d:時])分|(?<![a-z])(min|mins|minutes?)(?![a-z])/i,
+    other: /時間|人・?[日時]|[×x]\d|人工|人月|日数|秒|^[日週月時]$|時[:・/,、と]?分|(?<![a-z])(h{1,2}|mh|hrs?|hours?|s|secs?|seconds?|d|days?)(?![a-z])/i,
+    own: /(?<![\d:]|時間?[:・/,、と]?)分|(?<![a-z]|(h{1,2}|hrs?|hours?)[:・/])(min|mins|minutes?)(?![a-z])/i, // 「時・分」の分は、分だけの単位ではない
     clear: /^(分|min|mins|minutes?)$/i,
     read: '分として読みます（3なら3分）。時間や人日で入れている時は、値を分に直し（3時間なら180）、見出しを「予定時間（分）」にして、もう一度選んでください。',
-    how: '予定時間は、分で読みます。値を分に直し（3時間なら180）、見出しを「予定時間（分）」にして',
+    how: '予定時間は、分で読みます。値を分の数だけに直し（例：180）、見出しを「予定時間（分）」にして',
   },
 ];
 type Unit = (typeof UNITS)[number];
@@ -233,7 +233,7 @@ export function checkColumns(lines: CsvLine[]): { stop: string; note: string } {
     }
     const again = lines.slice(header + 1).filter((l) => isHeading(l.cells)).map((l) => l.line);
     if (again.length > 0) notes.push(`${again.slice(0, 5).join('・')}行目${again.length > 5 ? 'など' : ''}も見出しと読み、取り込みません。`);
-    const unknown = names.flatMap((c, i) => (columnOf(c) < 0 ? [`${c ? `「${c}」` : `${i + 1}列目（空）`}は「${COLUMNS[i].name}」`] : []));
+    const unknown = names.flatMap((c, i) => (columnOf(c) < 0 ? [`${c ? `「${c}」` : `${i + 1}列目（空）`}は「${COLUMNS[i].name}${c === '' && i === 8 ? '（分）' : ''}」`] : []));
     if (unknown.length > 0) {
       notes.push(`見出しの${unknown.join('、')}の列として読みます。下のプレビューで確かめて、違う時は、列を並べ直して、もう一度選んでください。`);
     }
@@ -466,5 +466,7 @@ export function planImport(rows: ImportRow[], registered: Registered, stamp: num
       scheduledDate: r.scheduledDate,
     });
   });
+  // 今回工程を足した案件は、消してよい「前の納期の案件」に入れない
+  plan.older = plan.older.filter((o) => !plan.touched.some((t) => t.id === o.id));
   return plan;
 }

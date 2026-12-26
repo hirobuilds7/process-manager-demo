@@ -127,11 +127,14 @@ export default function ImportPage() {
         <ul className="text-xs text-slate-600 mb-3 max-w-3xl list-disc pl-4 space-y-1 text-pretty">
           <li>見出しの次の行から、1行に1工程ずつ入れます。列は左から {COLUMN_ORDER} の順です（順が違うと取り込めません）。</li>
           <li>予定時間は分で入れます（3時間なら180）。見出しの単位が「時間」や「人日」の時は、取り込まずに止めます。</li>
-          <li>同じ「案件名 + 客先 + 納期」の行は、1つの案件にまとめます。もう登録してある工程は、二重に入れずに飛ばします。</li>
+          <li>同じ「案件名 + 客先 + 納期」の行は、1つの案件にまとめます。名前は字のまま比べます（全角と半角の違いも、別の名前です）。もう登録してある工程は、二重に入れずに飛ばします。</li>
           <li>登録してある工程の予定日は、ここでは変えられません（予定日を変えた行は、別の工程として足します）。同じ工程を別の機械でも動かす時は、登録済みの行を残したまま、行を足してください。</li>
         </ul>
-        <div className="bg-slate-50 border border-slate-200 rounded-md p-3 text-xs font-mono min-h-[4.5rem] text-slate-700 whitespace-pre overflow-x-auto">
-{mounted ? SAMPLE_CSV.split('\n').slice(0, 3).join('\n') : ''}
+        <div className="bg-slate-50 border border-slate-200 rounded-md p-3 text-xs font-mono text-slate-700 space-y-1 lg:space-y-0">
+          {/* 日付が決まるまでは、同じ長さの字で場所だけ取る（後で下がずれない） */}
+          {(mounted ? SAMPLE_CSV : SAMPLE_CSV.replace(/\d/g, '0')).split('\n').slice(0, 3).map((line, i) => (
+            <p key={i} className={`pl-4 -indent-4 break-all ${mounted ? '' : 'invisible'}`}>{line}</p>
+          ))}
         </div>
         <p className="text-xs text-slate-500 mt-3 max-w-3xl text-pretty">
           機械（{names(MACHINES)}）と作業者（{names(WORKERS)}）は、登録されている名前だけ使えます。登録に無い客先は、新しく追加します。
@@ -140,7 +143,7 @@ export default function ImportPage() {
 
       <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm mb-4">
         <div className="flex flex-col sm:flex-row sm:items-center gap-3 justify-between">
-          <label className="relative has-focus-visible:ring-2 has-focus-visible:ring-blue-500 has-focus-visible:ring-offset-2 inline-flex items-center gap-2 px-4 py-2 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium cursor-pointer transition-colors shadow-sm">
+          <label className="relative has-focus-visible:ring-2 has-focus-visible:ring-blue-500 has-focus-visible:ring-offset-2 inline-flex items-center gap-2 px-4 py-2 rounded-md border border-transparent bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium cursor-pointer transition-colors shadow-sm">
             <Upload className="w-4 h-4" />
             <span>CSVファイルを選択</span>
             <input
@@ -197,7 +200,7 @@ export default function ImportPage() {
             <p className="mt-2 flex items-start gap-2 text-sm font-medium text-orange-800">
               <AlertTriangle className="w-5 h-5 shrink-0" />
               <span className="min-w-0 text-pretty">
-                納期だけ違う同じ名前の案件 {imported.otherJobs}件は、別の案件として足しました。納期を変えただけの時は、前の納期の案件を開いて、工程を1件ずつ消してください（案件の名は、工程なしで残ります）。
+                納期だけ違う同じ名前の案件 {imported.otherJobs}件は、別の案件として足しました。納期を変えただけの時は、{imported.older.length > 0 ? '前の納期の案件' : '下の、要らない方の案件'}を開いて、工程を1件ずつ消してください（案件の名は、工程なしで残ります）。
               </span>
             </p>
           )}

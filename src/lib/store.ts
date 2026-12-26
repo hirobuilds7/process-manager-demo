@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
-import { CLIENTS, CURRENT_DATE, JOBS, PROCESSES } from './sample-data';
+import { CLIENTS, CURRENT_DATE, JOBS, MACHINES, PROCESSES, WORKERS } from './sample-data';
 import type { Process, ProcessProgress, ProcessStatus, Job, Client } from './types';
+import { isRealDate } from './validate';
 
 const STORAGE_KEY = 'process-manager-demo-state';
 const DAY_KEY = 'process-manager-demo-day';
@@ -33,15 +34,13 @@ export function useStore(): State {
 }
 
 export function getState(): State {
-  snapshot ??= {
-    loaded: true,
-    processes: loadProcesses(),
-    jobs: [...JOBS, ...loadJobs()],
-    clients: [...CLIENTS, ...loadClients()],
-    resets,
-    unsaved: fallback !== null,
-  };
-  return snapshot;
+  if (snapshot) return snapshot;
+  // 客先の無い案件と、案件の無い工程は出さない（控えの一部だけが壊れた時に、名前の所が空になる）
+  const clients = [...CLIENTS, ...loadClients()];
+  const jobs = [...JOBS, ...loadJobs()].filter((j) => clients.some((c) => c.id === j.clientId));
+  const jobIds = new Set(jobs.map((j) => j.id));
+  const processes = loadProcesses().filter((p) => jobIds.has(p.jobId));
+  return (snapshot = { loaded: true, processes, jobs, clients, resets, unsaved: fallback !== null });
 }
 
 function changed() {
@@ -101,10 +100,14 @@ const has = (item: unknown, strings: string[], numbers: string[] = []) => {
   const values = item as Record<string, unknown>;
   return strings.every((k) => typeof values[k] === 'string') && numbers.every((k) => typeof values[k] === 'number');
 };
+const STATUSES = ['pending', 'in_progress', 'completed', 'delayed'];
 const isClient = (item: unknown): item is Client => has(item, ['id', 'name']);
-const isJob = (item: unknown): item is Job => has(item, ['id', 'clientId', 'name', 'dueDate'], ['quantity']);
-const isProcess = (item: unknown): item is Process =>
-  has(item, ['id', 'jobId', 'name', 'machineId', 'workerId', 'scheduledDate', 'status'], ['order', 'estimatedMinutes']);
+const isJob = (item: unknown): item is Job => has(item, ['id', 'clientId', 'name', 'dueDate'], ['quantity']) && isRealDate((item as Job).dueDate);
+const isProcess = (item: unknown): item is Process => {
+  if (!has(item, ['id', 'jobId', 'name', 'machineId', 'workerId', 'scheduledDate', 'status'], ['order', 'estimatedMinutes'])) return false;
+  const p = item as Process;
+  return STATUSES.includes(p.status) && isRealDate(p.scheduledDate) && MACHINES.some((m) => m.id === p.machineId) && WORKERS.some((w) => w.id === p.workerId);
+};
 
 const loadClients = () => load(USER_CLIENTS_KEY, [], isClient);
 const loadJobs = () => load(USER_JOBS_KEY, [], isJob);
@@ -127,7 +130,6 @@ function saveAll(changes: [key: string, items: unknown[]][]): boolean {
 }
 
 const progressOf = ({ status, startedAt, completedAt, actualMinutes }: Process): ProcessProgress => ({ status, startedAt, completedAt, actualMinutes });
-const STATUSES = ['pending', 'in_progress', 'completed', 'delayed'];
 const isProgress = (item: unknown): item is ProcessProgress => has(item, ['status']) && STATUSES.includes((item as ProcessProgress).status);
 
 // 保存できなかった時は false（中身は前のまま）

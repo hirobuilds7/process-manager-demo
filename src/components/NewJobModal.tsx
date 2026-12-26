@@ -73,6 +73,13 @@ export default function NewJobModal({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [onClose]);
 
+  // 知らせが出ると欄の見える所が狭くなるので、打っている欄を、見える所へ送り直す
+  const noticeKind = sameJob ? 'same' : otherDues.length > 0 ? 'other' : '';
+  useEffect(() => {
+    const active = document.activeElement;
+    if (noticeKind && active !== dialog.current && dialog.current?.contains(active)) active?.scrollIntoView({ block: 'nearest' });
+  }, [noticeKind]);
+
   const handleSave = () => {
     if (canSave) setSaveFailed(!onSave(buildNewJob(form, existingClients, Date.now())));
   };
@@ -94,9 +101,9 @@ export default function NewJobModal({
         aria-modal="true"
         aria-labelledby="new-job-title"
         tabIndex={-1}
-        className="bg-white rounded-xl shadow-2xl w-full max-w-lg overflow-hidden outline-none"
+        className="bg-white rounded-xl shadow-2xl w-full max-w-lg max-h-full flex flex-col overflow-hidden outline-none"
       >
-        <div className="flex items-center justify-between px-5 py-3 border-b border-slate-200">
+        <div className="shrink-0 flex items-center justify-between px-5 py-3 border-b border-slate-200">
           <p id="new-job-title" className="font-semibold">新規案件を追加</p>
           <button
             onClick={onClose}
@@ -107,7 +114,7 @@ export default function NewJobModal({
           </button>
         </div>
 
-        <div className="px-5 py-4 space-y-4 max-h-[60dvh] overflow-y-auto">
+        <div className="px-5 py-4 space-y-4 min-h-0 overflow-y-auto">
           <Section title="案件情報">
             <Field id="job-client" label="客先">
               <select
@@ -222,7 +229,7 @@ export default function NewJobModal({
         </div>
 
         {sameJob && (
-          <div className="px-5 pb-3">
+          <div className="shrink-0 px-5 pb-3">
             <InputError>
               客先・案件名・納期が同じ案件が、もうあります。工程を足す時は、
               <Link href={`/job/${sameJob.id}`} className="underline underline-offset-2 hover:text-red-900">
@@ -233,19 +240,19 @@ export default function NewJobModal({
           </div>
         )}
         {otherDues.length > 0 && (
-          <div className="px-5 pb-3">
+          <div className="shrink-0 px-5 pb-3">
             <p role="status" className="mt-1 text-xs text-orange-700 text-pretty">
               客先と案件名が同じ案件が、納期 {dateList(otherDues)} でもうあります。このまま追加すると、別の案件になります。
             </p>
           </div>
         )}
         {saveFailed && (
-          <div className="px-5 pb-3">
+          <div className="shrink-0 px-5 pb-3">
             <InputError>{SAVE_FAILED}</InputError>
           </div>
         )}
 
-        <div className="px-5 py-3 border-t border-slate-200 flex items-center justify-end gap-2 bg-slate-50">
+        <div className="shrink-0 px-5 py-3 border-t border-slate-200 flex items-center justify-end gap-2 bg-slate-50">
           <button
             onClick={onClose}
             className="px-3 py-2 text-sm text-slate-700 rounded-md hover:bg-slate-100 transition-colors"

@@ -55,9 +55,7 @@ export default function Dashboard() {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
         <MetricCard icon={<Activity className="w-5 h-5" />} label="進行中の工程（今日）" value={today.in_progress} whole={whole.in_progress} color="blue" />
         <MetricCard icon={<CheckCircle className="w-5 h-5" />} label="完了済み（今日）" value={today.completed} whole={whole.completed} color="green" />
-        <div className="order-first md:order-none">
-          <MetricCard icon={<AlertTriangle className="w-5 h-5" />} label="遅延中（今日）" value={today.delayed} whole={whole.delayed} color="red" />
-        </div>
+        <MetricCard icon={<AlertTriangle className="w-5 h-5" />} label="遅延中（今日）" value={today.delayed} whole={whole.delayed} color="red" />
       </div>
 
       {alertList.length > 0 && (

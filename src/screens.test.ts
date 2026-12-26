@@ -144,6 +144,23 @@ describe('書き方', () => {
   it('README の絵を撮る台本は、何も付けなければ手元の画面を撮る', () => {
     expect(readFileSync('scripts/take-screenshots.mjs', 'utf8')).toMatch(/BASE \?\? 'http:\/\/localhost:/);
   });
+  it('新規案件の窓は、低い画面でも上下が切れない（中だけが送れる）', () => {
+    expect(modal).toMatch(/role="dialog"[^>]*class="[^"]*max-h-full flex flex-col/);
+    expect(modal).toMatch(/class="[^"]*min-h-0 overflow-y-auto/);
+    expect(readFileSync('src/components/NewJobModal.tsx', 'utf8')).toMatch(/if \(noticeKind && [^]*?scrollIntoView\(\{ block: 'nearest' \}\)/);
+  });
+  it('「予定」と時間は、途中で折らない', () => {
+    expect(readFileSync('src/app/job/[id]/page.tsx', 'utf8')).toContain('<span className="whitespace-nowrap">予定 {p.estimatedMinutes}分</span>');
+  });
+  it('進行中・完了・遅延の並びは、一覧とダッシュボードで同じ', () => {
+    for (const [file, labels] of [['page', /label="(進行中|完了|遅延)"/g], ['dashboard/page', /label="(進行中|完了|遅延)[^"]*（今日）"/g]] as const) {
+      expect([...readFileSync(`src/app/${file}.tsx`, 'utf8').matchAll(labels)].map((m) => m[1])).toEqual(['進行中', '完了', '遅延']);
+    }
+    expect(having(/order-first/)).toEqual([]);
+  });
+  it('前の納期の案件が無い時は、その入口を案内しない', () => {
+    expect(readFileSync('src/app/import/page.tsx', 'utf8')).toContain("{imported.older.length > 0 ? '前の納期の案件' : '下の、要らない方の案件'}を開いて");
+  });
   it('控えは store からだけ触る（保存を止めたブラウザで、画面ごと落ちないように）', () => expect(having(/sessionStorage|localStorage/)).toEqual([]));
   it('白い字の下の緑は、読める濃さにする', () => expect(having(/bg-green-600/)).toEqual([]));
 });

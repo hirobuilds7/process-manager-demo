@@ -141,7 +141,7 @@ function Heading({ loaded, jobs, clients }: { loaded: boolean; jobs: Job[]; clie
         <div className="flex flex-wrap items-center gap-2 shrink-0 whitespace-nowrap">
           <button
             onClick={() => setShowModal(true)}
-            className="text-xs bg-blue-600 hover:bg-blue-700 text-white rounded-md px-3 py-2.5 sm:py-1.5 flex items-center gap-1 transition-colors shadow-sm"
+            className="text-xs border border-transparent bg-blue-600 hover:bg-blue-700 text-white rounded-md px-3 py-2.5 sm:py-1.5 flex items-center gap-1 transition-colors shadow-sm"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>新規案件</span>
@@ -242,7 +242,7 @@ function JobTitle({ job, client, whole }: { job: Job; client: Client | undefined
   return (
     <div className="flex-1 min-w-0">
       <p className="text-sm font-semibold wrap-anywhere sm:truncate">
-        {client?.name} / {job.name}
+        {client?.name} / <span className="inline-block max-w-full sm:inline">{job.name}</span>
       </p>
       <div className="text-xs text-slate-500 mt-0.5 flex items-center gap-2 flex-wrap">
         <span>数量 {job.quantity}個</span>

@@ -162,7 +162,7 @@ describe('保存を止めたブラウザ', () => {
       const opened = { loaded: true, unsaved: true, clients: CLIENTS, jobs: JOBS, processes: sample.PROCESSES };
       expect(store.getState()).toMatchObject(opened);
       expect(store.updateProcessStatus('p3', 'in_progress')).toBe(true);
-      expect(store.addEntries({ jobs: [job] })).toBe(true);
+      expect(store.addEntries({ clients: [{ id: 'uc1', name: '試験客先' }], jobs: [job] })).toBe(true);
       expect(store.getState().processes.find((p) => p.id === 'p3')!.status).toBe('in_progress');
       expect(store.getState().jobs).toHaveLength(JOBS.length + 1);
       store.resetAll();
@@ -205,5 +205,22 @@ describe('形の壊れた控え', () => {
     memory.set('process-manager-demo-day', CURRENT_DATE);
     for (const key of keys) memory.set(key, broken);
     expect(getState()).toMatchObject({ clients: CLIENTS, jobs: JOBS, processes: PROCESSES });
+  });
+  it.each([
+    ['状態', { status: 'hen' }],
+    ['機械', { machineId: 'zz' }],
+    ['作業者', { workerId: 'zz' }],
+    ['予定日', { scheduledDate: 'きのう' }],
+  ])('工程の%sが知らない値の控えは使わず、見本に戻る', (_, broken) => {
+    memory.set('process-manager-demo-day', CURRENT_DATE);
+    memory.set(keys[0], JSON.stringify([{ ...PROCESSES[0], ...broken }]));
+    expect(getState().processes).toEqual(PROCESSES);
+  });
+  it('客先の控えだけが壊れた時は、その客先の案件と工程を出さない', () => {
+    add();
+    memory.set(keys[2], '{bad');
+    updateProcessStatus('p3', 'in_progress'); // 控えを読み直させる
+    expect(getState().jobs).toEqual(JOBS);
+    expect(getState().processes.map((p) => p.id)).toEqual(PROCESSES.map((p) => p.id));
   });
 });
