@@ -7,7 +7,7 @@ import ImportPreview from '@/components/ImportPreview';
 import Message from '@/components/Message';
 import { dayFromToday, MACHINES, WORKERS } from '@/lib/sample-data';
 import { decodeCsv, parseCsv } from '@/lib/csv';
-import { checkColumns, checkRows, COLUMN_ORDER, failedText, isReady, planImport, rowJobKey, type ImportPlan, type ImportRow } from '@/lib/import-plan';
+import { checkColumns, checkRows, COLUMN_ORDER, failedText, isReady, planImport, rowJobKey, type ImportPlan, type ImportRow, type JobLink } from '@/lib/import-plan';
 import { ChevronLeft, Upload, FileText, CheckCircle, AlertTriangle } from 'lucide-react';
 
 const SAMPLE_CSV = `案件名,客先,数量,納期,工程名,順,機械,作業者,予定時間,予定日
@@ -165,7 +165,7 @@ export default function ImportPage() {
       </div>
 
       <p role="status" className="sr-only">
-        {rows.length > 0 && `${rows.length}行を読みました。取り込めるのは ${validRows.length}件です。${counts.join('、')}。${columnNote}`}
+        {rows.length > 0 && `${rows.length}行を読みました。取り込めるのは ${validRows.length}件です。${counts.slice(1).join('、')}。${columnNote}`}
       </p>
 
       {notice && (
@@ -197,9 +197,16 @@ export default function ImportPage() {
             <p className="mt-2 flex items-start gap-2 text-sm font-medium text-orange-800">
               <AlertTriangle className="w-5 h-5 shrink-0" />
               <span className="min-w-0 text-pretty">
-                納期だけ違う同じ名前の案件 {imported.otherJobs}件は、別の案件として足しました。納期を変えただけの時は、前の納期の案件を開いて工程を押すと、1件ずつ消せます。
+                納期だけ違う同じ名前の案件 {imported.otherJobs}件は、別の案件として足しました。納期を変えただけの時は、前の納期の案件を開いて、工程を1件ずつ消してください（案件の名は、工程なしで残ります）。
               </span>
             </p>
+          )}
+          {imported.older.length > 0 && (
+            <div className="mt-1 pl-7 text-sm">
+              <p className="text-orange-800">前の納期の案件</p>
+              <JobLinks jobs={imported.older} />
+              <p className="mt-2 text-green-800">今回の案件</p>
+            </div>
           )}
           {imported.again > 0 && (
             <p className="mt-2 flex items-start gap-2 text-sm font-medium text-orange-800">
@@ -223,27 +230,9 @@ export default function ImportPage() {
               </div>
             </div>
           )}
-          <ul className="mt-2 pl-7 text-sm">
-            {imported.touched.slice(0, MAX_LINKS).map((job) => (
-              <li key={job.id}>
-                <Link
-                  href={`/job/${job.id}`}
-                  className="inline-block py-1 text-green-700 hover:text-green-900 underline wrap-anywhere"
-                >
-                  {job.clientName} / {job.name} を開く
-                </Link>
-              </li>
-            ))}
-          </ul>
-          {imported.touched.length > MAX_LINKS && (
-            <p className="mt-1 pl-7 text-sm">
-              ほか {imported.touched.length - MAX_LINKS}件は
-              <Link href="/dashboard" className="text-green-700 hover:text-green-900 underline">
-                ダッシュボード
-              </Link>
-              から開けます
-            </p>
-          )}
+          <div className={`${imported.older.length > 0 ? '' : 'mt-2 '}pl-7 text-sm`}>
+            <JobLinks jobs={imported.touched} />
+          </div>
         </div>
       )}
 
@@ -275,5 +264,31 @@ export default function ImportPage() {
         </div>
       )}
     </div>
+  );
+}
+
+// 案件を開く入口の並び。同じ名前の案件を取り違えないように、納期も出す
+function JobLinks({ jobs }: { jobs: JobLink[] }) {
+  return (
+    <>
+      <ul>
+        {jobs.slice(0, MAX_LINKS).map((job) => (
+          <li key={job.id}>
+            <Link href={`/job/${job.id}`} className="inline-block py-1 text-green-700 hover:text-green-900 underline wrap-anywhere">
+              {job.clientName} / {job.name}<span className="whitespace-nowrap">（納期 {job.dueDate}）を開く</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      {jobs.length > MAX_LINKS && (
+        <p className="mt-1">
+          ほか {jobs.length - MAX_LINKS}件は
+          <Link href="/dashboard" className="text-green-700 hover:text-green-900 underline">
+            ダッシュボード
+          </Link>
+          から開けます
+        </p>
+      )}
+    </>
   );
 }

@@ -145,7 +145,7 @@ export default function JobDetail({ params }: { params: Promise<{ id: string }> 
                   <div className="flex-1 min-w-0">
                     <p className="text-sm text-slate-800 wrap-anywhere sm:truncate">{p.name}</p>
                     <p className="text-xs text-slate-500">
-                      {worker?.name} · {machine?.name} · 予定 {p.estimatedMinutes}分 · <span className="whitespace-nowrap">予定日 {p.scheduledDate}</span>
+                      {worker?.name}&nbsp;· {machine?.name}&nbsp;· 予定 {p.estimatedMinutes}分&nbsp;· <span className="whitespace-nowrap">予定日 {p.scheduledDate}</span>
                     </p>
                   </div>
                   <div className="flex flex-col sm:flex-row items-end sm:items-center gap-1 sm:gap-1.5 shrink-0">

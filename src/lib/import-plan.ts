@@ -25,11 +25,15 @@ export type ImportRow = {
   skip: 'registered' | 'same' | null; // 登録済みの工程／このファイルの前の行と同じ
 };
 
+// 画面から開く案件。同じ名前の案件が並ぶ事があるので、納期も持つ
+export type JobLink = { id: string; name: string; clientName: string; dueDate: string };
+
 export type ImportPlan = {
   clients: Client[];
   jobs: Job[]; // 新しい案件
   processes: Process[];
-  touched: { id: string; name: string; clientName: string }[]; // 工程が入る案件（前から在る案件も）
+  touched: JobLink[]; // 工程が入る案件（前から在る案件も）
+  older: JobLink[]; // 新しい案件と、客先と案件名が同じで納期だけ違う、登録済みの案件
 };
 
 // 案件名＋客先＋納期が同じなら、同じ案件
@@ -41,11 +45,10 @@ const processKey = (job: string, name: string, order: number, scheduledDate: str
 const stepKey = (job: string, name: string, order: number) => JSON.stringify([job, name, order]);
 export const rowJobKey = (r: ImportRow) => jobKey(r.jobName, r.clientName, r.dueDate);
 
-// 客先と案件名が同じで、納期だけ違う登録済みの案件の納期（早い順）
-export function otherDueDates(name: string, clientName: string, dueDate: string, { jobs, clients }: Pick<Registered, 'jobs' | 'clients'>): string[] {
+// 客先と案件名が同じで、納期だけ違う登録済みの案件（納期の早い順）
+export function otherJobsOf(name: string, clientName: string, dueDate: string, { jobs, clients }: Pick<Registered, 'jobs' | 'clients'>): Job[] {
   const ids = new Set(clients.filter((c) => c.name === clientName).map((c) => c.id));
-  const dates = jobs.filter((j) => j.name === name && ids.has(j.clientId) && j.dueDate !== dueDate).map((j) => j.dueDate);
-  return [...new Set(dates)].sort();
+  return jobs.filter((j) => j.name === name && ids.has(j.clientId) && j.dueDate !== dueDate).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
 }
 
 function keysOf({ jobs, clients, processes }: Registered) {
@@ -113,8 +116,8 @@ const UNITS = [
       const rest = text.replace(/(予定|所要|作業|標準|見積り?|段取り?|加工|合計)(時間|工数)数?/g, '');
       return rest === text ? text.replace(/(時間|工数)数?/, '') : rest;
     },
-    other: /時間|人・?[日時]|[×x]\d|人工|人月|日数|秒|^[日週月]$|(?<![a-z])(h{1,2}|mh|hrs?|hours?|s|secs?|seconds?|d|days?)(?![a-z])/i,
-    own: /(?<!\d)分|(?<![a-z])(min|mins|minutes?)(?![a-z])/i,
+    other: /時間|人・?[日時]|[×x]\d|人工|人月|日数|秒|^[日週月時]$|時:?分|(?<![a-z])(h{1,2}|mh|hrs?|hours?|s|secs?|seconds?|d|days?)(?![a-z])/i,
+    own: /(?<![\d:時])分|(?<![a-z])(min|mins|minutes?)(?![a-z])/i,
     clear: /^(分|min|mins|minutes?)$/i,
     read: '分として読みます（3なら3分）。時間や人日で入れている時は、値を分に直し（3時間なら180）、見出しを「予定時間（分）」にして、もう一度選んでください。',
     how: '予定時間は、分で読みます。値を分に直し（3時間なら180）、見出しを「予定時間（分）」にして',
@@ -228,6 +231,8 @@ export function checkColumns(lines: CsvLine[]): { stop: string; note: string } {
         if (!isClearUnit(u, cells[u.at] ?? '')) unitNotes.add(`「${cells[u.at]}」の値は、${u.read}`);
       }
     }
+    const again = lines.slice(header + 1).filter((l) => isHeading(l.cells)).map((l) => l.line);
+    if (again.length > 0) notes.push(`${again.slice(0, 5).join('・')}行目${again.length > 5 ? 'など' : ''}も見出しと読み、取り込みません。`);
     const unknown = names.flatMap((c, i) => (columnOf(c) < 0 ? [`${c ? `「${c}」` : `${i + 1}列目（空）`}は「${COLUMNS[i].name}」`] : []));
     if (unknown.length > 0) {
       notes.push(`見出しの${unknown.join('、')}の列として読みます。下のプレビューで確かめて、違う時は、列を並べ直して、もう一度選んでください。`);
@@ -286,7 +291,9 @@ export function checkRows(lines: CsvLine[], registered: Registered): ImportRow[]
   const firstRows = new Map<string, ImportRow>(); // 新しい案件の数量を決める行
   const rowsByStep = new Map<string, ImportRow[]>(); // このファイルから入れる行
 
-  const rows = lines.slice(findHeader(lines).header + 1).map(({ line, cells }) => {
+  // 途中の見出し（表をつないだファイル）は、工程の行に入れない
+  const steps = lines.slice(findHeader(lines).header + 1).filter((l) => !isHeading(l.cells));
+  const rows = steps.map(({ line, cells }) => {
     const [
       jobName = '',
       clientName = '',
@@ -388,7 +395,7 @@ export function checkRows(lines: CsvLine[], registered: Registered): ImportRow[]
 
     const job = jobByKey.get(key);
     if (!job) {
-      const had = otherDueDates(row.jobName, row.clientName, row.dueDate, registered);
+      const had = otherJobsOf(row.jobName, row.clientName, row.dueDate, registered).map((j) => j.dueDate);
       const before = [...firstRows.values()].filter((r) => r.jobName === row.jobName && r.clientName === row.clientName && r.dueDate !== row.dueDate);
       const others = [
         ...(had.length > 0 ? [`登録済みの同じ名前の案件（納期 ${dateList(had)}）`] : []),
@@ -417,7 +424,7 @@ export function planImport(rows: ImportRow[], registered: Registered, stamp: num
   const clientByName = new Map<string, Client>();
   for (const c of registered.clients) if (!clientByName.has(c.name)) clientByName.set(c.name, c);
 
-  const plan: ImportPlan = { clients: [], jobs: [], processes: [], touched: [] };
+  const plan: ImportPlan = { clients: [], jobs: [], processes: [], touched: [], older: [] };
   rows.filter(isReady).forEach((r, idx) => {
     let client = clientByName.get(r.clientName);
     if (!client) {
@@ -438,9 +445,12 @@ export function planImport(rows: ImportRow[], registered: Registered, stamp: num
       };
       jobByKey.set(key, job);
       plan.jobs.push(job);
+      for (const { id, name, dueDate } of otherJobsOf(r.jobName, r.clientName, r.dueDate, registered)) {
+        if (!plan.older.some((o) => o.id === id)) plan.older.push({ id, name, clientName: r.clientName, dueDate });
+      }
     }
     const jobId = job.id;
-    if (!plan.touched.some((t) => t.id === jobId)) plan.touched.push({ id: jobId, name: job.name, clientName: r.clientName });
+    if (!plan.touched.some((t) => t.id === jobId)) plan.touched.push({ id: jobId, name: job.name, clientName: r.clientName, dueDate: job.dueDate });
     plan.processes.push({
       id: `up${stamp}_${idx}`,
       jobId,

@@ -119,7 +119,7 @@ export default function ProcessDetail({ params }: { params: Promise<{ id: string
       process.actualMinutes !== null
         ? '。実績時間は、次に完了した時に数え直します'
         : process.startedAt !== null && back.startedAt === null
-        ? '。開始の時刻は、次に開始した時に入れ直します'
+        ? '。開始の時刻は消えました。次に「開始」を押した時刻になります'
         : '';
     setToast({ message: message + lost, variant: 'gray' });
     ignoreNextPress(); // 2度押しの2回目が、もう1つ前の取り消しや、上がってくる「この工程を消す」に当たらないように

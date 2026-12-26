@@ -97,7 +97,7 @@ export function AddProcessForm({
           </select>
         </div>
       </div>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid min-[400px]:grid-cols-2 gap-3">
         <div>
           <label htmlFor="process-minutes" className="text-xs text-slate-600 mb-1 block">予定時間（分）</label>
           <input

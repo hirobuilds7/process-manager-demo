@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useStore } from '@/lib/store';
 import { WORKERS, MACHINES, CURRENT_DATE, CURRENT_WEEKDAY } from '@/lib/sample-data';
-import { alerts, countByStatus, onDay, overdue, percentTicks } from '@/lib/summary';
+import { alerts, byJob, countByStatus, onDay, overdue, percentTicks } from '@/lib/summary';
 import { AlertTriangle, Activity, CheckCircle, ChevronRight, Users, Factory, Package } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Cell } from 'recharts';
 
@@ -41,6 +41,7 @@ export default function Dashboard() {
 
   const jobsMap = new Map(jobs.map((j) => [j.id, j]));
   const clientsMap = new Map(clients.map((c) => [c.id, c]));
+  const groups = byJob(processes);
   const workersMap = new Map(WORKERS.map((w) => [w.id, w]));
   const machinesMap = new Map(MACHINES.map((m) => [m.id, m]));
 
@@ -111,7 +112,7 @@ export default function Dashboard() {
         <div className="space-y-3">
           {loaded && jobs.map((job) => {
             const client = clientsMap.get(job.clientId);
-            const jobProcesses = processes.filter((p) => p.jobId === job.id);
+            const jobProcesses = groups.get(job.id) ?? [];
             const count = countByStatus(jobProcesses);
             return { job, client, count, late: overdue(jobProcesses, CURRENT_DATE).length };
           })

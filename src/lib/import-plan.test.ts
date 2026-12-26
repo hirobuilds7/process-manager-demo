@@ -82,7 +82,13 @@ describe('納期だけ違う同じ名前の案件', () => {
     const { after } = run(csv);
     const rows = check(moved, after);
     expect(rows.map((r) => [r.skip, r.otherJob])).toEqual(Array(2).fill([null, '登録済みの同じ名前の案件（納期 2027/01/07）とは別の案件として足します']));
-    expect(run(moved, after, 2).plan.jobs).toHaveLength(1);
+    const { jobs, touched, older } = run(moved, after, 2).plan;
+    expect(jobs).toHaveLength(1);
+    // 開く入口は、足した方と前の方を、納期で見分けられる
+    expect([touched, older]).toEqual([
+      [{ id: jobs[0].id, name: '試験A', clientName: '東西工業', dueDate: '2027-01-10' }],
+      [{ id: after.jobs.at(-1)!.id, name: '試験A', clientName: '東西工業', dueDate: '2027-01-07' }],
+    ]);
   });
   it('同じ CSV の中で納期が2つに割れている時も知らせる', () => {
     expect(check([HEAD, A1, A2.replace('2027-01-07', '2027-01-10')].join('\n')).map((r) => r.otherJob)).toEqual([null, '2行目の同じ名前の案件（納期 2027/01/07）とは別の案件として足します']);
@@ -165,7 +171,7 @@ describe('取り込み', () => {
     const csv = [HEAD, A1, A2, B1].join('\n');
     const { after } = run(csv);
     expect(check(csv, after).map((r) => r.skip)).toEqual(['registered', 'registered', 'registered']);
-    expect(run(csv, after, 2).plan).toEqual({ clients: [], jobs: [], processes: [], touched: [] });
+    expect(run(csv, after, 2).plan).toEqual({ clients: [], jobs: [], processes: [], touched: [], older: [] });
   });
   it('2回目に増えた行だけを、前からの案件に足す', () => {
     const { after } = run(`${HEAD}\n${A1}`);
@@ -286,7 +292,7 @@ describe('列の順の確かめ', () => {
     expect(stop).toBe('');
     expect(note).toContain(text);
   });
-  it.each(['予定時間（時間）', '予定時間(h)', '工数（人日）', '工数[H]', '工数h', '作業時間/時間', '所要時間（単位：時間）', '予定時間（ｈｏｕｒ）', '時間（h:mm）', '予定時間（秒）', '1日の時間（h）', '工数（人工）', '予定時間（人・日）', '予定時間（Hr.）', '予定時間（時間・小数）', '予定時間（時間）（小数可）', '予定時間 時間', '(時間)予定時間', '予定時間（0.5時間単位）', '予定時間（日）', '所要日数', '人工', '加工(h)', '工数（人時）', '工数(MH)', '工数MH', '予定時間(×10分)'])(
+  it.each(['予定時間（時間）', '予定時間(h)', '工数（人日）', '工数[H]', '工数h', '作業時間/時間', '所要時間（単位：時間）', '予定時間（ｈｏｕｒ）', '時間（h:mm）', '予定時間（秒）', '1日の時間（h）', '工数（人工）', '予定時間（人・日）', '予定時間（Hr.）', '予定時間（時間・小数）', '予定時間（時間）（小数可）', '予定時間 時間', '(時間)予定時間', '予定時間（0.5時間単位）', '予定時間（日）', '所要日数', '人工', '加工(h)', '工数（人時）', '予定時間（時）', '予定時間／時', '予定時間（時:分）', '工数(MH)', '工数MH', '予定時間(×10分)'])(
     '見出しの単位が分でない時は、値を分として入れずに止める（%s）',
     (name) => {
       const { stop } = columns(`${HEAD.replace('予定時間', name)}\n${A1}`);
@@ -330,6 +336,11 @@ describe('列の順の確かめ', () => {
   it('見出しの無い CSV で、数を全部まちがえた行は、見出しと見ずに誤りの行として残す', () => {
     const bad = '試験A,東西工業,未定,未定,検品,未定,旋盤A,田中,未定,未定';
     expect(columns(`${A1}\n${bad}\n${A2}`).stop).toBe('');
+  });
+  it('途中にもう一度出てくる見出しは、誤りの行にせず、飛ばしたと知らせる', () => {
+    const text = [HEAD, A1, '', HEAD, A2].join('\n');
+    expect(columns(text)).toEqual({ stop: '', note: '4行目も見出しと読み、取り込みません。' });
+    expect(check(text).map((r) => [r.lineNum, r.errors])).toEqual([[2, []], [5, []]]);
   });
   it('途中にもう一度出てくる見出しも、列の順と単位を確かめる', () => {
     expect(columns(`${HEAD}\n${A1}\n${swap(HEAD, 3, 9)}\n${swap(A2, 3, 9)}`).stop).toContain('3行目の見出しを見ると、列の順が違います');

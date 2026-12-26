@@ -137,6 +137,13 @@ describe('書き方', () => {
   it('無い番地を開いた時の案内も、日本語で出る', () => {
     expect(renderToStaticMarkup(createElement(NotFound))).toContain('このページは見つかりません');
   });
+  it('狭い幅では、日付の欄を隣の欄と縦に並べる（日付の字が、暦の絵に隠れないように）', () => {
+    expect(modal).toMatch(/<div class="grid min-\[360px\]:grid-cols-2 gap-3">(?:(?!class="grid)[^])*納期/);
+    expect(addProcess).toMatch(/<div class="grid min-\[400px\]:grid-cols-2 gap-3">(?:(?!class="grid)[^])*予定日/);
+  });
+  it('README の絵を撮る台本は、何も付けなければ手元の画面を撮る', () => {
+    expect(readFileSync('scripts/take-screenshots.mjs', 'utf8')).toMatch(/BASE \?\? 'http:\/\/localhost:/);
+  });
   it('控えは store からだけ触る（保存を止めたブラウザで、画面ごと落ちないように）', () => expect(having(/sessionStorage|localStorage/)).toEqual([]));
   it('白い字の下の緑は、読める濃さにする', () => expect(having(/bg-green-600/)).toEqual([]));
 });

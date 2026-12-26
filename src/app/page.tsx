@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import Link from 'next/link';
 import { useStore, addEntries, resetAll } from '@/lib/store';
 import { WORKERS, MACHINES, CURRENT_DATE, CURRENT_WEEKDAY, TOMORROW } from '@/lib/sample-data';
-import { countByStatus, jobsNotToday, onDay, overdue } from '@/lib/summary';
+import { byJob, countByStatus, jobsNotToday, onDay, overdue } from '@/lib/summary';
 import type { Process, ProcessStatus, Job, Client } from '@/lib/types';
 import ConfirmPanel from '@/components/ConfirmPanel';
 import NewJobModal from '@/components/NewJobModal';
@@ -42,10 +42,6 @@ const iconFor = (status: ProcessStatus) => {
 
 export default function Home() {
   const { loaded, processes, jobs, clients, resets } = useStore();
-  const [showModal, setShowModal] = useState(false);
-  const [resetting, setResetting] = useState(false); // 全部消す前に1回確かめる
-  const resetButton = useRef<HTMLButtonElement>(null);
-
   const todayProcesses = onDay(processes, CURRENT_DATE);
   const jobsMap = new Map(jobs.map((j) => [j.id, j]));
   const clientsMap = new Map(clients.map((c) => [c.id, c]));
@@ -53,16 +49,14 @@ export default function Home() {
   const { late, later } = jobsNotToday(jobs, processes, CURRENT_DATE);
   const overdueCount = overdue(processes, CURRENT_DATE).length;
 
-  const jobIdsToday = Array.from(new Set(todayProcesses.map((p) => p.jobId)));
-  const groupedJobs = jobIdsToday
-    .map((jobId) => {
+  const groups = byJob(processes);
+  const groupedJobs = [...byJob(todayProcesses)]
+    .map(([jobId, own]) => {
       const job = jobsMap.get(jobId);
       if (!job) return null;
       const client = clientsMap.get(job.clientId);
-      const jobProcesses = todayProcesses
-        .filter((p) => p.jobId === jobId)
-        .sort((a, b) => a.order - b.order);
-      const all = processes.filter((p) => p.jobId === jobId);
+      const jobProcesses = own.sort((a, b) => a.order - b.order);
+      const all = groups.get(jobId) ?? [];
       return { job, client, processes: jobProcesses, whole: countByStatus(all), late: overdue(all, CURRENT_DATE).length };
     })
     .filter((x): x is NonNullable<typeof x> => x !== null)
@@ -70,6 +64,74 @@ export default function Home() {
 
   return (
     <div className="mx-auto max-w-6xl w-full px-6 py-6 sm:py-8">
+      <Heading loaded={loaded} jobs={jobs} clients={clients} />
+
+      {(today.delayed > 0 || overdueCount > 0) && (
+        <div className="mb-4 sm:mb-6 rounded-xl border border-red-200 bg-red-50 px-4 py-3 flex items-center gap-2 text-red-800 shadow-sm">
+          <AlertTriangle className="w-5 h-5 shrink-0" />
+          <div className="text-sm font-medium">
+            {today.delayed > 0 && (
+              <p>
+                今日の遅延が {today.delayed}件あります<span className="hidden sm:inline">（その案件は、下で開いてあります）</span>
+              </p>
+            )}
+            {overdueCount > 0 && (
+              <p>
+                <Link href="/dashboard" className="underline underline-offset-2 hover:text-red-950">
+                  予定日を過ぎた工程が {overdueCount}件あります<span className="whitespace-nowrap">（どれか見る →）</span>
+                </Link>
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+
+      <div className="grid grid-cols-3 gap-3 sm:gap-4 mb-4 sm:mb-6">
+        <StatCard label="進行中" value={today.in_progress} color="blue" />
+        <StatCard label="完了" value={today.completed} color="green" />
+        <StatCard label="遅延" value={today.delayed} color="red" />
+      </div>
+
+      <div className="space-y-3">
+        {groupedJobs.length === 0 && (
+          <div className="bg-white rounded-xl border border-slate-200 px-4 py-8 text-center text-sm text-slate-500 shadow-sm">
+            {loaded ? '今日の工程はありません。' : '読み込んでいます…'}
+          </div>
+        )}
+        {groupedJobs.map(({ job, client, processes: jobProcesses, whole, late }) => (
+          // リセットで開閉も最初の形に戻すため、key に回数を入れる
+          <JobGroup key={`${resets}-${job.id}`} job={job} client={client} processes={jobProcesses} whole={whole} late={late} />
+        ))}
+      </div>
+
+      {loaded && late.length > 0 && (
+        <JobLinks
+          title="予定日を過ぎた案件"
+          note="今日より前の予定で、終わっていない工程が残っています。"
+          items={late}
+          clients={clientsMap}
+        />
+      )}
+      {loaded && later.length > 0 && (
+        <JobLinks
+          title="これからの案件"
+          note="明日から始まる案件と、工程がまだ無い案件です。"
+          items={later}
+          clients={clientsMap}
+        />
+      )}
+    </div>
+  );
+}
+
+// 題と、開く窓・確かめの帯。開閉のたびに下の一覧まで描き直さないように、ここで分ける
+function Heading({ loaded, jobs, clients }: { loaded: boolean; jobs: Job[]; clients: Client[] }) {
+  const [showModal, setShowModal] = useState(false);
+  const [resetting, setResetting] = useState(false); // 全部消す前に1回確かめる
+  const resetButton = useRef<HTMLButtonElement>(null);
+
+  return (
+    <>
       <div className="mb-4 sm:mb-6 flex flex-col sm:flex-row sm:items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold">今日の工程</h1>
@@ -131,62 +193,7 @@ export default function Home() {
           }}
         />
       )}
-
-      {(today.delayed > 0 || overdueCount > 0) && (
-        <div className="mb-4 sm:mb-6 rounded-xl border border-red-200 bg-red-50 px-4 py-3 flex items-center gap-2 text-red-800 shadow-sm">
-          <AlertTriangle className="w-5 h-5 shrink-0" />
-          <div className="text-sm font-medium">
-            {today.delayed > 0 && (
-              <p>
-                今日の遅延が {today.delayed}件あります<span className="hidden sm:inline">（その案件は、下で開いてあります）</span>
-              </p>
-            )}
-            {overdueCount > 0 && (
-              <p>
-                <Link href="/dashboard" className="underline underline-offset-2 hover:text-red-950">
-                  予定日を過ぎた工程が {overdueCount}件あります<span className="whitespace-nowrap">（どれか見る →）</span>
-                </Link>
-              </p>
-            )}
-          </div>
-        </div>
-      )}
-
-      <div className="grid grid-cols-3 gap-3 sm:gap-4 mb-4 sm:mb-6">
-        <StatCard label="進行中" value={today.in_progress} color="blue" />
-        <StatCard label="完了" value={today.completed} color="green" />
-        <StatCard label="遅延" value={today.delayed} color="red" />
-      </div>
-
-      <div className="space-y-3">
-        {groupedJobs.length === 0 && (
-          <div className="bg-white rounded-xl border border-slate-200 px-4 py-8 text-center text-sm text-slate-500 shadow-sm">
-            {loaded ? '今日の工程はありません。' : '読み込んでいます…'}
-          </div>
-        )}
-        {groupedJobs.map(({ job, client, processes: jobProcesses, whole, late }) => (
-          // リセットで開閉も最初の形に戻すため、key に回数を入れる
-          <JobGroup key={`${resets}-${job.id}`} job={job} client={client} processes={jobProcesses} whole={whole} late={late} />
-        ))}
-      </div>
-
-      {loaded && late.length > 0 && (
-        <JobLinks
-          title="予定日を過ぎた案件"
-          note="今日より前の予定で、終わっていない工程が残っています。"
-          items={late}
-          clients={clientsMap}
-        />
-      )}
-      {loaded && later.length > 0 && (
-        <JobLinks
-          title="これからの案件"
-          note="明日から始まる案件と、工程がまだ無い案件です。"
-          items={later}
-          clients={clientsMap}
-        />
-      )}
-    </div>
+    </>
   );
 }
 

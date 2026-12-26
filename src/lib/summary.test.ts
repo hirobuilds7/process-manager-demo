@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CURRENT_DATE, dayFromToday, JOBS, PROCESSES } from './sample-data';
-import { alerts, countByStatus, jobsNotToday, nextOrder, onDay, overdue, percentTicks } from './summary';
+import { alerts, byJob, countByStatus, jobsNotToday, nextOrder, onDay, overdue, percentTicks } from './summary';
 import type { Process, ProcessStatus } from './types';
 
 const set = (changes: Record<string, ProcessStatus>) => PROCESSES.map((p) => ({ ...p, status: changes[p.id] ?? p.status }));
@@ -85,4 +85,21 @@ it('稼働率の目盛りは、100% を超えても切りのよい数になる',
   expect(percentTicks(100)).toEqual([0, 25, 50, 75, 100]);
   expect(percentTicks(244)).toEqual([0, 100, 200, 300]);
   expect(percentTicks(2084)).toEqual([0, 800, 1600, 2400]);
+});
+
+describe('件数が多い時', () => {
+  it('案件ごとに分けても、数と順は変わらない', () => {
+    const groups = byJob(PROCESSES);
+    for (const j of JOBS) expect(groups.get(j.id) ?? []).toEqual(PROCESSES.filter((p) => p.jobId === j.id));
+  });
+  it('8000案件でも、一覧の集計は案件の数だけ全部の工程を見直さない', () => {
+    let reads = 0;
+    const jobs = Array.from({ length: 8000 }, (_, i) => ({ ...JOBS[0], id: `n${i}` }));
+    const processes = jobs.map((j, i) => {
+      const p = { ...PROCESSES[0], id: `q${i}`, status: 'pending' as const, scheduledDate: dayFromToday(1) };
+      return Object.defineProperty(p, 'jobId', { get: () => (reads++, j.id) });
+    });
+    expect(jobsNotToday(jobs, processes, CURRENT_DATE).later).toHaveLength(8000);
+    expect(reads).toBeLessThan(8000 * 5);
+  });
 });

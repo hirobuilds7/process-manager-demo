@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // take-screenshots.mjs
 // README用スクショを撮ってpublic/screenshots/に保存。日付は開いた日になるので、4枚を同じ日に撮る。
-// 手元の画面を撮る時は BASE=http://localhost:3200 を付ける。
+// 撮るのは手元の画面（npm run dev か npm start で開いておく）。ほかの場所を撮る時だけ、BASE=<URL> を付ける。
 // 使い方：node scripts/take-screenshots.mjs
 
 import { chromium } from 'playwright';
@@ -11,7 +11,7 @@ import { dirname, join } from 'node:path';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const OUT_DIR = join(__dirname, '..', 'public', 'screenshots');
-const URL_BASE = process.env.BASE ?? 'https://process-manager-demo.hirobuilds7.workers.dev';
+const URL_BASE = process.env.BASE ?? 'http://localhost:3000';
 
 async function main() {
   await mkdir(OUT_DIR, { recursive: true });

@@ -1,4 +1,4 @@
-import { jobKey, otherDueDates } from './import-plan';
+import { jobKey, otherJobsOf } from './import-plan';
 import { CURRENT_DATE } from './sample-data';
 import type { Client, Job, Process } from './types';
 import { countError, isRealDate, MAX_MINUTES, MAX_QUANTITY } from './validate';
@@ -36,7 +36,7 @@ export function findSameJob(form: NewJobForm, clients: Client[], jobs: Job[]): J
 // 客先と案件名が同じで、納期だけ違う案件の納期（足せるが、同じ案件の納期を変えたつもりかもしれないので知らせる）
 export function otherDuesOf(form: NewJobForm, clients: Client[], jobs: Job[]): string[] {
   const clientName = form.clientId === NEW_CLIENT ? form.newClientName.trim() : clients.find((c) => c.id === form.clientId)?.name ?? '';
-  return isRealDate(form.dueDate) ? otherDueDates(form.jobName.trim(), clientName, form.dueDate, { jobs, clients }) : [];
+  return isRealDate(form.dueDate) ? otherJobsOf(form.jobName.trim(), clientName, form.dueDate, { jobs, clients }).map((j) => j.dueDate) : [];
 }
 
 // stamp は id に使う数（ふつうは Date.now()）

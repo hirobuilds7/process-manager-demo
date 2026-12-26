@@ -7,6 +7,17 @@ export function countByStatus(processes: Process[]): Record<ProcessStatus | 'tot
   return count;
 }
 
+// 工程を案件ごとに分ける（案件の数だけ全部の工程を見直すと、数千件で一覧が何秒も固まる）
+export function byJob(processes: Process[]): Map<string, Process[]> {
+  const groups = new Map<string, Process[]>();
+  for (const p of processes) {
+    const own = groups.get(p.jobId);
+    if (own) own.push(p);
+    else groups.set(p.jobId, [p]);
+  }
+  return groups;
+}
+
 export const onDay = (processes: Process[], day: string) => processes.filter((p) => p.scheduledDate === day);
 
 // 予定日を過ぎて、終わっていない工程
@@ -27,9 +38,10 @@ export const alerts = (processes: Process[], today: string) => {
 //   late＝予定日を過ぎた工程が残っている案件
 //   later＝明日からの案件と、工程がまだ無い案件（day は null）
 export function jobsNotToday(jobs: Job[], processes: Process[], today: string) {
+  const groups = byJob(processes);
   const rest = jobs
     .flatMap((job) => {
-      const own = processes.filter((p) => p.jobId === job.id);
+      const own = groups.get(job.id) ?? [];
       const days = own.filter((p) => p.status !== 'completed').map((p) => p.scheduledDate).sort();
       if (own.some((p) => p.scheduledDate === today) || (own.length > 0 && days.length === 0)) return [];
       return [{ job, processes: own, day: days[0] ?? null }];
