@@ -76,38 +76,49 @@ const COLUMNS = [
 ];
 export const COLUMN_ORDER = COLUMNS.map((c) => c.name).join('・');
 
-// 見出しを、列の名と単位に分ける。「予定時間（分）」「工数[h]」「作業時間/時間」「予定時間h」
-function splitHeading(cell: string): { name: string; unit: string } {
-  const text = cell.normalize('NFKC').replace(/\s/g, '');
-  const parts =
-    text.match(/^([^([【〔]+)[([【〔](.*?)[)\]】〕]?$/) ??
-    text.match(/^(.+)[/_:](時間?|分|日|秒|h|hr|hrs|hours?|min|mins|minutes?)$/i) ??
-    text.match(/^(.*[^a-z])(h|hr|hrs|hours?|min|mins|minutes?)$/i);
-  return parts ? { name: parts[1], unit: parts[2] } : { name: text, unit: '' };
-}
+const headingText = (cell: string) => cell.normalize('NFKC').replace(/\s/g, '');
 
-// 見出しの1つが、何番目の列の名か（知らない名は -1）。単位などの書き足しは外して見る
+// 見出しの1つが、何番目の列の名か（知らない名は -1）。「予定時間（分）」「工数h」のような単位の書き足しは外して見る
 const columnOf = (cell: string) => {
-  const { name } = splitHeading(cell);
+  const name = headingText(cell)
+    .replace(/[([【〔/_:].*$/, '')
+    .replace(/(?<=[^a-z])(h|hrs?|hours?|min|mins|minutes?)$/i, '');
   return COLUMNS.findIndex((c) => c.names.test(name));
 };
 
-// 数の列の単位。ok はこの列の単位、other は値がそのまま使えない単位（どちらでもなければ、単位とは限らない）
+// 数の列の見出しに書いてある単位を見る。3時間の「3」は、分としても読めてしまうので、値だけでは気づけない。
+// other はそのままでは使えない単位（止める）、own はこの列の単位（own も一緒にあれば止めない）、
+// clear は単位が確かな書き方（ほかは、どう読むかを知らせる）
 const UNITS = [
   {
     at: 2,
-    ok: /^(個|本|枚|台|点|セット|pcs?)$/i,
-    other: /^[十百千万]|^(ダース|グロス)$/,
+    rest: (text: string) => text.replace(/数量?|個数|台数/, ''),
+    other: /[千百万]|ダース|グロス|^k個?$|[×x]\d|([2-9]|\d\d)個/i,
+    own: null,
+    clear: /^(個数?|本|枚|台|点|セット|pcs?)?$/i,
+    read: '1個ずつの数として読みます（3なら3個）。千個や箱で入れている時は、値を個数に直して、もう一度選んでください。',
     how: '数量は、1個ずつの数で読みます。値を個数に直し（3千個なら3000）、見出しを「数量」にして',
   },
   {
     at: 8,
-    ok: /^(分|min|mins|minutes?)$/i,
-    other: /^(人|延べ)?(時間?|日|秒|週|月)$|^(\d*\.?\d*)?(h|hr|hrs|hours?|s|secs?|seconds?|d|days?)$|^h+:m+/i,
+    rest: (text: string) => {
+      const rest = text.replace(/(予定|所要|作業|標準|見積り?|段取り?|加工|合計)(時間|工数)数?/g, '');
+      return rest === text ? text.replace(/(時間|工数)数?/, '') : rest;
+    },
+    other: /時間|人・?日|人工|人月|日数|秒|^[日週月]$|(?<![a-z])(h{1,2}|hrs?|hours?|s|secs?|seconds?|d|days?)(?![a-z])/i,
+    own: /分|(?<![a-z])(min|mins|minutes?)(?![a-z])/i,
+    clear: /^(分|min|mins|minutes?)$/i,
+    read: '分として読みます（3なら3分）。時間や人日で入れている時は、値を分に直して（3時間なら180）、もう一度選んでください。',
     how: '予定時間は、分で読みます。値を分に直し（3時間なら180）、見出しを「予定時間（分）」にして',
   },
 ];
-const unitOf = (cell: string) => splitHeading(cell).unit.replace(/^単位[:は]?|単位$/g, '');
+type Unit = (typeof UNITS)[number];
+const unitOf = (unit: Unit, cell: string) => unit.rest(headingText(cell)).replace(/^[([【〔/_:]+|[)\]】〕]+$|単位[:は]?/g, '');
+const isOtherUnit = (unit: Unit, cell: string) => {
+  const text = unitOf(unit, cell);
+  return unit.other.test(text) && !unit.own?.test(text);
+};
+const isClearUnit = (unit: Unit, cell: string) => ['', '予定時間'].includes(headingText(cell)) || unit.clear.test(unitOf(unit, cell));
 
 const VALUES = [2, 3, 5, 8, 9]; // 数と日付の列
 const DATES = [3, 9];
@@ -143,6 +154,18 @@ function findHeader(lines: CsvLine[]): { header: number; firstStep: number } {
   return { header, firstStep };
 }
 
+// 題の行に数と日付が並ぶと、題の行が工程の行に、その下の読めない見出しが誤りの行に見える。
+// 登録に無い機械と作業者の行の下に、数の列に字だけが並ぶ行があれば、それを見出しと見て、次の工程の行の番号を返す（無ければ -1）
+function stepBelowUnreadHeader(lines: CsvLine[]): number {
+  const registered = ({ cells }: CsvLine) => MACHINES.some((m) => m.name === cells[6]) || WORKERS.some((w) => w.name === cells[7]);
+  const header = lines.findIndex(({ cells }) => {
+    const values = VALUES.map((v) => (cells[v] ?? '').normalize('NFKC')).filter((v) => v !== '');
+    return values.length >= 3 && !values.some((v) => /^\d/.test(v));
+  });
+  if (header < 0 || lines.slice(0, header).some(registered)) return -1;
+  return lines.findIndex((l, i) => i > header && isStep(l.cells));
+}
+
 // 行を読む前の、列の確かめ。stop は取り込みを止める訳、note は止めずに出す知らせ（どちらも、無ければ空）
 export function checkColumns(lines: CsvLine[]): { stop: string; note: string } {
   const { header, firstStep } = findHeader(lines);
@@ -152,14 +175,15 @@ export function checkColumns(lines: CsvLine[]): { stop: string; note: string } {
       return { stop: '値がカンマで区切られていません。Excel の「CSV（コンマ区切り）」で保存し直してください。', note: '' };
     }
     // 上に題や知らない名の見出しが在るのに、列の順を確かめられない
-    if (firstStep > 0) {
+    const step = firstStep === 0 ? stepBelowUnreadHeader(lines) : firstStep;
+    if (step > 0) {
       return {
-        stop: `見出しの行が読めないので、取り込んでいません。${lines[firstStep].line}行目からの列が、左から ${COLUMN_ORDER} の順か確かめてください（違う時は、列ごと並べ直します）。そのうえで、${lines[firstStep].line}行目の上をこの名の見出し1行だけにして、もう一度選んでください。`,
+        stop: `見出しの行が読めないので、取り込んでいません。${lines[step].line}行目からの列が、左から ${COLUMN_ORDER} の順か確かめてください（違う時は、列ごと並べ直します）。予定時間は、分で読みます（3時間なら180）。そのうえで、${lines[step].line}行目の上をこの名の見出し1行だけにして、もう一度選んでください。`,
         note: '',
       };
     }
     if (firstStep === 0) {
-      notes.push(`見出しの行が無いので、列の順は確かめていません。左から ${COLUMN_ORDER} の順に読みます。納期と予定日が逆になっていないか、下のプレビューで確かめてください。逆の時は、列を並べ直して、もう一度選んでください。`);
+      notes.push(`見出しの行が無いので、列の順は確かめていません。左から ${COLUMN_ORDER} の順に、予定時間は分で読みます。納期と予定日が逆になっていないか、予定時間が分になっているか、下のプレビューで確かめてください。違う時は、直して、もう一度選んでください。`);
     }
   } else {
     if (header > 0) {
@@ -170,6 +194,7 @@ export function checkColumns(lines: CsvLine[]): { stop: string; note: string } {
     const names = COLUMNS.map((_, i) => lines[header].cells[i] ?? '');
     // 納期と予定日が逆でも、日付としては読めてしまう。別の列の名が1つでもあれば止める。
     // 表をつないだファイルのために、途中にもう一度出てくる見出しも同じように見る
+    const unitNotes = new Set<string>();
     for (const { cells, line } of lines.slice(header).filter((l, i) => i === 0 || isHeading(l.cells))) {
       const at = cells.slice(0, COLUMNS.length).findIndex((c, i) => ![-1, i].includes(columnOf(c)));
       if (at >= 0) {
@@ -178,25 +203,22 @@ export function checkColumns(lines: CsvLine[]): { stop: string; note: string } {
           note: '',
         };
       }
-      // 3時間の「3」は、分としても読めてしまう
-      const wrong = UNITS.find((u) => u.other.test(unitOf(cells[u.at] ?? '')));
+      const wrong = UNITS.find((u) => isOtherUnit(u, cells[u.at] ?? ''));
       if (wrong) {
         return {
           stop: `${line}行目の見出しが「${cells[wrong.at]}」になっているので、取り込んでいません。${wrong.how}、もう一度選んでください。`,
           note: '',
         };
       }
+      for (const u of UNITS) {
+        if (!isClearUnit(u, cells[u.at] ?? '')) unitNotes.add(`「${cells[u.at]}」の値は、${u.read}`);
+      }
     }
     const unknown = names.flatMap((c, i) => (columnOf(c) < 0 ? [`${c ? `「${c}」` : `${i + 1}列目（空）`}は「${COLUMNS[i].name}」`] : []));
     if (unknown.length > 0) {
       notes.push(`見出しの${unknown.join('、')}の列として読みます。下のプレビューで確かめて、違う時は、列を並べ直して、もう一度選んでください。`);
     }
-    // 「工数」は時間や人日の事が多い。知らない書き足しも、単位が違うかもしれないので知らせる
-    const time = names[8];
-    const unit = unitOf(time);
-    if (unit ? !UNITS[1].ok.test(unit) : /^工数$/.test(splitHeading(time).name)) {
-      notes.push(`「${time}」の値は、分として読みます（3なら3分）。`);
-    }
+    notes.push(...unitNotes);
   }
   if (lines.some((l) => l.cells.slice(COLUMNS.length).some((c) => c !== ''))) {
     notes.push(`左から${COLUMNS.length}列だけを読みます。${COLUMNS.length + 1}列目より右の値は使いません。`);

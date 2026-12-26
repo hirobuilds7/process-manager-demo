@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { ignoreNextPress } from '@/lib/press';
 import { addEntries, getState, SAVE_FAILED } from '@/lib/store';
 import ImportPreview from '@/components/ImportPreview';
+import Message from '@/components/Message';
 import { dayFromToday, MACHINES, WORKERS } from '@/lib/sample-data';
 import { decodeCsv, parseCsv } from '@/lib/csv';
 import { checkColumns, checkRows, COLUMN_ORDER, failedText, isReady, planImport, type ImportPlan, type ImportRow } from '@/lib/import-plan';
@@ -86,7 +87,7 @@ export default function ImportPage() {
     if (validRows.length === 0) return;
     const plan = planImport(rows, getState(), Date.now());
     if (!addEntries(plan)) {
-      setNotice(`1件も取り込んでいません。${SAVE_FAILED}`);
+      setNotice(`1件も取り込んでいません。${SAVE_FAILED}それでも入らない時は、CSV を2つ以上に分けてください。`);
       return;
     }
     ignoreNextPress();
@@ -119,7 +120,8 @@ export default function ImportPage() {
           <p className="text-sm font-medium">CSVフォーマット</p>
         </div>
         <ul className="text-xs text-slate-600 mb-3 max-w-3xl list-disc pl-4 space-y-1 text-pretty">
-          <li>見出しの次の行から、1行に1工程ずつ入れます。列は左から {COLUMN_ORDER} の順です（順が違うと取り込めません）。予定時間は分で入れます。</li>
+          <li>見出しの次の行から、1行に1工程ずつ入れます。列は左から {COLUMN_ORDER} の順です（順が違うと取り込めません）。</li>
+          <li>予定時間は分で入れます（3時間なら180）。見出しの単位が「時間」や「人日」の時は、取り込まずに止めます。</li>
           <li>同じ「案件名 + 客先 + 納期」の行は、1つの案件にまとめます。もう登録してある工程は、二重に入れずに飛ばします。</li>
           <li>登録してある工程の予定日は、ここでは変えられません（予定日を変えた行は、別の工程として足します）。同じ工程を別の機械でも動かす時は、登録済みの行を残したまま、行を足してください。</li>
         </ul>
@@ -164,7 +166,7 @@ export default function ImportPage() {
       {notice && (
         <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 flex items-center gap-2 text-red-800 shadow-sm">
           <AlertTriangle className="w-5 h-5 shrink-0" />
-          <p className="text-sm font-medium min-w-0 wrap-anywhere">{notice}</p>
+          <p className="text-sm font-medium min-w-0 wrap-anywhere text-pretty"><Message text={notice} /></p>
         </div>
       )}
 
@@ -235,7 +237,7 @@ export default function ImportPage() {
       {rows.length > 0 && columnNote && (
         <div className="mb-4 rounded-xl border border-orange-200 bg-orange-50 px-4 py-3 flex items-center gap-2 text-orange-800 shadow-sm">
           <AlertTriangle className="w-5 h-5 shrink-0" />
-          <p className="text-sm font-medium min-w-0 wrap-anywhere">{columnNote}</p>
+          <p className="text-sm font-medium min-w-0 wrap-anywhere text-pretty"><Message text={columnNote} /></p>
         </div>
       )}
 

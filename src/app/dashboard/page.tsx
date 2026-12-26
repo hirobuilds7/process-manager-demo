@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useStore } from '@/lib/store';
 import { WORKERS, MACHINES, CURRENT_DATE, CURRENT_WEEKDAY } from '@/lib/sample-data';
-import { alerts, countByStatus, onDay, overdue } from '@/lib/summary';
+import { alerts, countByStatus, onDay, overdue, percentTicks } from '@/lib/summary';
 import { AlertTriangle, Activity, CheckCircle, ChevronRight, Users, Factory, Package } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Cell } from 'recharts';
 
@@ -31,6 +31,8 @@ export default function Dashboard() {
       稼働率: Math.round((minutes / DAY_MINUTES) * 100),
     };
   });
+
+  const ticks = percentTicks(Math.max(...machineUtilization.map((m) => m.稼働率)));
 
   const workerLoad = WORKERS.map((w) => {
     const assigned = processes.filter((p) => p.workerId === w.id && p.status !== 'completed').length;
@@ -181,7 +183,7 @@ export default function Dashboard() {
           <ResponsiveContainer width="100%" height={220}>
             <BarChart data={machineUtilization} layout="vertical" margin={{ top: 5, right: 20, bottom: 5, left: 5 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" horizontal={false} />
-              <XAxis type="number" tick={{ fontSize: 12 }} unit="%" interval={0} domain={[0, (max: number) => Math.max(100, Math.ceil(max / 25) * 25)]} />
+              <XAxis type="number" tick={{ fontSize: 12 }} unit="%" interval={0} ticks={ticks} domain={[0, ticks.at(-1)!]} />
               <YAxis type="category" dataKey="name" width={NAME_WIDTH} tick={{ fontSize: 12 }} interval={0} />
               <Tooltip formatter={(value) => `${value}%`} />
               <Bar dataKey="稼働率" fill={BAR} radius={[0, 4, 4, 0]}>

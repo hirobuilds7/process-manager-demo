@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CURRENT_DATE, dayFromToday, JOBS, PROCESSES } from './sample-data';
-import { alerts, countByStatus, jobsNotToday, nextOrder, onDay, overdue } from './summary';
+import { alerts, countByStatus, jobsNotToday, nextOrder, onDay, overdue, percentTicks } from './summary';
 import type { Process, ProcessStatus } from './types';
 
 const set = (changes: Record<string, ProcessStatus>) => PROCESSES.map((p) => ({ ...p, status: changes[p.id] ?? p.status }));
@@ -78,4 +78,11 @@ describe('足す工程の順', () => {
     expect(nextOrder(at(1, 3))).toBe(4);
     expect(nextOrder([])).toBe(1);
   });
+});
+
+it('稼働率の目盛りは、100% を超えても切りのよい数になる', () => {
+  expect(percentTicks(83)).toEqual([0, 25, 50, 75, 100]);
+  expect(percentTicks(100)).toEqual([0, 25, 50, 75, 100]);
+  expect(percentTicks(244)).toEqual([0, 50, 100, 150, 200, 250]);
+  expect(percentTicks(2084)).toEqual([0, 800, 1600, 2400]);
 });

@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, use } from 'react';
 import ConfirmPanel from '@/components/ConfirmPanel';
 import LateBadge from '@/components/LateBadge';
+import Message from '@/components/Message';
 import NotFoundOrLoading from '@/components/NotFoundOrLoading';
 import Link from 'next/link';
 import { ignoreNextPress } from '@/lib/press';
@@ -27,11 +28,11 @@ const STATUS_STYLES: Record<ProcessStatus, string> = {
 export default function ProcessDetail({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const { loaded, processes, jobs, clients } = useStore();
-  const [toast, setToast] = useState<{ message: string; variant: 'blue' | 'green' | 'red' } | null>(null);
+  const [toast, setToast] = useState<{ message: string; variant: 'blue' | 'green' | 'red' | 'gray' } | null>(null);
 
   useEffect(() => {
     if (!toast) return;
-    const timer = setTimeout(() => setToast(null), 2500);
+    const timer = setTimeout(() => setToast(null), toast.message.length > 30 ? 5000 : 2500);
     return () => clearTimeout(timer);
   }, [toast]);
 
@@ -44,7 +45,7 @@ export default function ProcessDetail({ params }: { params: Promise<{ id: string
 
   const process = processes.find((p) => p.id === id);
 
-  // 「完了」と「完了を取り消す」は、押すと押せなくなるか消えるので、キーボードの位置をもう片方へ移す
+  // 進捗のボタンは、押すと押せなくなるか消えるので、キーボードの位置を「完了」か「完了を取り消す」へ移す
   const completeButton = useRef<HTMLButtonElement>(null);
   const undoButton = useRef<HTMLButtonElement>(null);
   const [moveFocus, setMoveFocus] = useState(0);
@@ -95,22 +96,25 @@ export default function ProcessDetail({ params }: { params: Promise<{ id: string
       ? '明日'
       : process.scheduledDate.slice(5).replace('-', '/');
 
+  // 押したボタンの後始末。2度押しの2回目が、位置を移した先のボタンや、上がってきた「この工程を消す」に当たらないようにする
+  const pressed = () => {
+    ignoreNextPress();
+    setMoveFocus((n) => n + 1);
+  };
   const notSaved = { message: '保存できず、変わっていません', variant: 'red' } as const;
   const update = (status: ProcessStatus, message: string, variant: 'blue' | 'green' | 'red') => {
-    const saved = updateProcessStatus(id, status);
-    setToast(saved ? { message, variant } : notSaved);
-    return saved;
+    if (!updateProcessStatus(id, status)) return setToast(notSaved);
+    setToast({ message, variant });
+    pressed();
   };
   const handleStart = () => update('in_progress', '工程を開始しました', 'blue');
-  const handleComplete = () => {
-    if (update('completed', '工程を完了しました', 'green')) setMoveFocus((n) => n + 1);
-  };
+  const handleComplete = () => update('completed', '工程を完了しました', 'green');
   const handleUndo = () => {
     const status = undoComplete(id);
     if (!status) return setToast(notSaved);
-    ignoreNextPress(); // 消えた行の下から上がってくる「この工程を消す」に、2度押しが当たらないように
-    setToast({ message: `完了を取り消し、「${STATUS_LABEL[status]}」に戻しました`, variant: 'blue' });
-    setMoveFocus((n) => n + 1);
+    const message = `完了を取り消し、「${STATUS_LABEL[status]}」に戻しました`;
+    setToast({ message: process.actualMinutes === null ? message : `${message}。実績時間は、次に完了した時に数え直します`, variant: 'gray' });
+    pressed();
   };
   const handleDelay = () => update('delayed', '遅延として報告しました', 'red');
   const handleRemove = () => {
@@ -149,7 +153,7 @@ export default function ProcessDetail({ params }: { params: Promise<{ id: string
           </div>
         </div>
         <p className="text-sm text-slate-600 mb-6 wrap-anywhere">
-          工程{process.order}｜{process.name}｜予定日 {process.scheduledDate}
+          工程{process.order}｜{process.name}｜<span className="whitespace-nowrap">予定日 {process.scheduledDate}</span>
         </p>
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6 text-sm">
@@ -194,6 +198,7 @@ export default function ProcessDetail({ params }: { params: Promise<{ id: string
               <button
                 ref={undoButton}
                 onClick={handleUndo}
+                onKeyDown={ignoreHeldKey}
                 className="text-sm text-slate-700 border border-slate-300 hover:border-slate-400 hover:text-slate-900 rounded-md px-3 py-2.5 sm:py-1.5 inline-flex items-center gap-1.5 transition-colors"
               >
                 <Undo2 className="w-4 h-4" />
@@ -212,7 +217,7 @@ export default function ProcessDetail({ params }: { params: Promise<{ id: string
               onConfirm={handleRemove}
               className="rounded-lg"
             >
-              工程{process.order}「{process.name}」（予定日 {process.scheduledDate}）を消します。消した工程は元に戻せません。
+              工程{process.order}「{process.name}」（予定日 <span className="whitespace-nowrap">{process.scheduledDate}</span>）を消します。消した工程は元に戻せません。
             </ConfirmPanel>
           ) : (
             <div className="flex justify-end">
@@ -258,7 +263,9 @@ export default function ProcessDetail({ params }: { params: Promise<{ id: string
                     <p className={`text-sm wrap-anywhere sm:truncate ${isCurrent ? 'font-semibold text-blue-900' : 'text-slate-800'}`}>
                       {p.name}
                     </p>
-                    <p className="text-xs text-slate-500">予定日 {p.scheduledDate}</p>
+                    <p className="text-xs text-slate-500">
+                      予定日 <span className="whitespace-nowrap">{p.scheduledDate}</span>
+                    </p>
                   </div>
                   <div className="flex flex-col sm:flex-row items-end sm:items-center gap-1 sm:gap-1.5 shrink-0">
                     <LateBadge process={p} />
@@ -350,18 +357,23 @@ export default function ProcessDetail({ params }: { params: Promise<{ id: string
       <div role="status">
         {toast && (
           <div
-            className={`fixed bottom-6 right-6 z-50 px-4 py-3 rounded-lg shadow-lg border flex items-center gap-2 text-sm font-medium animate-in slide-in-from-bottom-4 ${
+            className={`fixed bottom-6 right-6 z-50 max-w-[calc(100vw-3rem)] px-4 py-3 rounded-lg shadow-lg border flex items-center gap-2 text-sm font-medium animate-in slide-in-from-bottom-4 ${
               toast.variant === 'blue'
                 ? 'bg-blue-600 border-blue-700 text-white'
                 : toast.variant === 'green'
                 ? 'bg-green-700 border-green-800 text-white'
+                : toast.variant === 'gray'
+                ? 'bg-slate-700 border-slate-800 text-white'
                 : 'bg-red-600 border-red-700 text-white'
             }`}
           >
             {toast.variant === 'blue' && <PlayCircle className="w-4 h-4" />}
             {toast.variant === 'green' && <CheckCircle className="w-4 h-4" />}
-            {toast.variant === 'red' && <AlertTriangle className="w-4 h-4" />}
-            <span>{toast.message}</span>
+            {toast.variant === 'red' && <AlertTriangle className="w-4 h-4 shrink-0" />}
+            {toast.variant === 'gray' && <Undo2 className="w-4 h-4 shrink-0" />}
+            <span className="text-pretty">
+              <Message text={toast.message} />
+            </span>
           </div>
         )}
       </div>
@@ -401,6 +413,11 @@ function SideCard({ icon, title, children }: { icon: React.ReactNode; title: str
   );
 }
 
+// Enter を押したままにすると、ボタンが続けて押される。「完了」と「完了を取り消す」が交互に起きないように止める
+const ignoreHeldKey = (e: React.KeyboardEvent) => {
+  if (e.repeat) e.preventDefault();
+};
+
 function ActionButton({
   ref,
   onClick,
@@ -425,6 +442,7 @@ function ActionButton({
     <button
       ref={ref}
       onClick={onClick}
+      onKeyDown={ignoreHeldKey}
       disabled={disabled}
       className={`flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-2.5 rounded-lg text-sm font-medium whitespace-nowrap transition-all shadow-sm hover:shadow disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed disabled:shadow-none ${!disabled ? colors[variant] : ''}`}
     >

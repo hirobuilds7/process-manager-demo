@@ -6,7 +6,8 @@
 	"name": "process-manager-demo",
 	// デプロイ先のアカウントを固定する
 	"account_id": "7bdafe6cfe726aad55c70a73f7aedc4a",
-	"main": ".open-next/worker.js",
+	// worker.mjs は、OpenNext の .open-next/worker.js を包む入口
+	"main": "worker.mjs",
 	"compatibility_date": "2026-09-03",
 	// nodejs_compat は OpenNext に必須。global_fetch_strictly_public は、OpenNext が
 	// 既存の Next アプリ向けに指定しているフラグ（自分のホスト宛の fetch を外に出す）。

@@ -41,3 +41,11 @@ export function jobsNotToday(jobs: Job[], processes: Process[], today: string) {
 
 // 足す工程の順。件数+1 だと、1,3 と飛んでいる案件で 3 が重なる
 export const nextOrder = (jobProcesses: Process[]) => Math.max(0, ...jobProcesses.map((p) => p.order)) + 1;
+
+// 稼働率のグラフの目盛り。100% までは 25% ごと、超えたら切りのよい刻みで5つまで
+export function percentTicks(max: number): number[] {
+  let step = 25;
+  while (max > step * (step === 25 ? 4 : 5)) step *= 2;
+  const count = step === 25 ? 4 : Math.ceil(max / step);
+  return Array.from({ length: count + 1 }, (_, i) => i * step);
+}
