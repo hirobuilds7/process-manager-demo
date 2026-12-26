@@ -116,7 +116,7 @@ const DATES = [3, 9];
 const isStep = (cells: string[]) =>
   VALUES.filter((i) => (DATES.includes(i) ? toIsoDate : toCountText)(cells[i] ?? '') !== null).length >= 2;
 
-// 列の名がいくつ在るか
+// 列の名がいくつあるか
 const countNames = (cells: string[]) => new Set(cells.map(columnOf).filter((c) => c >= 0)).size;
 const isHeading = (cells: string[]) => !isStep(cells) && countNames(cells) >= 3;
 
@@ -168,7 +168,7 @@ export function checkColumns(lines: CsvLine[]): { stop: string; note: string } {
     }
     // 見出しが10列に足りない時は、残りを空の見出しと見る
     const names = COLUMNS.map((_, i) => lines[header].cells[i] ?? '');
-    // 納期と予定日が逆でも、日付としては読めてしまう。別の列の名が1つでも在れば止める。
+    // 納期と予定日が逆でも、日付としては読めてしまう。別の列の名が1つでもあれば止める。
     // 表をつないだファイルのために、途中にもう一度出てくる見出しも同じように見る
     for (const { cells, line } of lines.slice(header).filter((l, i) => i === 0 || isHeading(l.cells))) {
       const at = cells.slice(0, COLUMNS.length).findIndex((c, i) => ![-1, i].includes(columnOf(c)));
