@@ -125,6 +125,14 @@ describe('書き方', () => {
     expect(importPage).toContain('<p role="status" class="sr-only"></p>');
     expect(renderToStaticMarkup(createElement(InputError, null, 'x'))).toContain('role="alert"');
   });
+  it('進捗のボタンは、押した後のキーボードの位置を、押せるボタンへ移す', () => {
+    const page = readFileSync('src/app/process/[id]/page.tsx', 'utf8');
+    expect(page).toMatch(/const update = [^]*?ignoreNextPress\('keyboard'\)[^]*?setMoveFocus\([^]*?const handleStart = \(\) => update\(/);
+    expect(page).toMatch(/const handleDelay = \(\) => update\(/);
+  });
+  it('取り込みが保存できる量を超えた時は、CSV を分ける事も案内する', () => {
+    expect(readFileSync('src/app/import/page.tsx', 'utf8')).toMatch(/SAVE_FAILED\}それでも入らない時は、CSV を2つ以上に分けてください/);
+  });
   it('控えは store からだけ触る（保存を止めたブラウザで、画面ごと落ちないように）', () => expect(having(/sessionStorage|localStorage/)).toEqual([]));
   it('白い字の下の緑は、読める濃さにする', () => expect(having(/bg-green-600/)).toEqual([]));
 });
