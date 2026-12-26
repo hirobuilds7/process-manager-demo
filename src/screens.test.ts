@@ -4,6 +4,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import ImportPage from '@/app/import/page';
+import NotFound from '@/app/not-found';
 import { AddProcessForm } from '@/components/AddProcessForm';
 import InputError from '@/components/InputError';
 import LateBadge from '@/components/LateBadge';
@@ -127,11 +128,14 @@ describe('書き方', () => {
   });
   it('進捗のボタンは、押した後のキーボードの位置を、押せるボタンへ移す', () => {
     const page = readFileSync('src/app/process/[id]/page.tsx', 'utf8');
-    expect(page).toMatch(/const update = [^]*?ignoreNextPress\('keyboard'\)[^]*?setMoveFocus\([^]*?const handleStart = \(\) => update\(/);
-    expect(page).toMatch(/const handleDelay = \(\) => update\(/);
+    expect(page).toMatch(/const update = [^]*?ignoreNextPress\('keyboard'\)[^]*?setMoveFocus\([^]*?const handleStart = \(e: React\.MouseEvent\) => update\(e, /);
+    expect(page).toMatch(/const handleDelay = \(e: React\.MouseEvent\) => update\(e, /);
   });
-  it('取り込みが保存できる量を超えた時は、CSV を分ける事も案内する', () => {
-    expect(readFileSync('src/app/import/page.tsx', 'utf8')).toMatch(/SAVE_FAILED\}それでも入らない時は、CSV を2つ以上に分けてください/);
+  it('取り込みが保存できる量を超えた時は、行を減らす事も案内する', () => {
+    expect(readFileSync('src/app/import/page.tsx', 'utf8')).toMatch(/SAVE_FAILED\}それでも入らない時は、行を減らして試してください/);
+  });
+  it('無い番地を開いた時の案内も、日本語で出る', () => {
+    expect(renderToStaticMarkup(createElement(NotFound))).toContain('このページは見つかりません');
   });
   it('控えは store からだけ触る（保存を止めたブラウザで、画面ごと落ちないように）', () => expect(having(/sessionStorage|localStorage/)).toEqual([]));
   it('白い字の下の緑は、読める濃さにする', () => expect(having(/bg-green-600/)).toEqual([]));

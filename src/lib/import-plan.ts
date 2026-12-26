@@ -82,7 +82,7 @@ const headingText = (cell: string) => cell.normalize('NFKC').replace(/\s/g, '');
 const columnOf = (cell: string) => {
   const name = headingText(cell)
     .replace(/[([【〔/_:].*$/, '')
-    .replace(/(?<=[^a-z])(h|hrs?|hours?|min|mins|minutes?)$/i, '');
+    .replace(/(?<=[^a-z])(m?h|hrs?|hours?|min|mins|minutes?)$/i, '');
   return COLUMNS.findIndex((c) => c.names.test(name));
 };
 
@@ -96,7 +96,7 @@ const UNITS = [
     other: /[千百万]|ダース|グロス|^k個?$|[×x]\d|([2-9]|\d\d)個/i,
     own: null,
     clear: /^(個数?|本|枚|台|点|セット|pcs?)?$/i,
-    read: '1個ずつの数として読みます（3なら3個）。千個や箱で入れている時は、値を個数に直して、もう一度選んでください。',
+    read: '1個ずつの数として読みます（3なら3個）。千個や箱で入れている時は、値を個数に直し、見出しを「数量」にして、もう一度選んでください。',
     how: '数量は、1個ずつの数で読みます。値を個数に直し（3千個なら3000）、見出しを「数量」にして',
   },
   {
@@ -105,10 +105,10 @@ const UNITS = [
       const rest = text.replace(/(予定|所要|作業|標準|見積り?|段取り?|加工|合計)(時間|工数)数?/g, '');
       return rest === text ? text.replace(/(時間|工数)数?/, '') : rest;
     },
-    other: /時間|人・?日|人工|人月|日数|秒|^[日週月]$|(?<![a-z])(h{1,2}|hrs?|hours?|s|secs?|seconds?|d|days?)(?![a-z])/i,
-    own: /分|(?<![a-z])(min|mins|minutes?)(?![a-z])/i,
+    other: /時間|人・?[日時]|[×x]\d|人工|人月|日数|秒|^[日週月]$|(?<![a-z])(h{1,2}|mh|hrs?|hours?|s|secs?|seconds?|d|days?)(?![a-z])/i,
+    own: /(?<!\d)分|(?<![a-z])(min|mins|minutes?)(?![a-z])/i,
     clear: /^(分|min|mins|minutes?)$/i,
-    read: '分として読みます（3なら3分）。時間や人日で入れている時は、値を分に直して（3時間なら180）、もう一度選んでください。',
+    read: '分として読みます（3なら3分）。時間や人日で入れている時は、値を分に直し（3時間なら180）、見出しを「予定時間（分）」にして、もう一度選んでください。',
     how: '予定時間は、分で読みます。値を分に直し（3時間なら180）、見出しを「予定時間（分）」にして',
   },
 ];
@@ -166,8 +166,14 @@ function stepBelowUnreadHeader(lines: CsvLine[]): number {
   return lines.findIndex((l, i) => i > header && isStep(l.cells));
 }
 
+// 1つの CSV で読む行の数。これより多いと、プレビューを出すまでに何秒も待たせる
+export const MAX_LINES = 2000;
+
 // 行を読む前の、列の確かめ。stop は取り込みを止める訳、note は止めずに出す知らせ（どちらも、無ければ空）
 export function checkColumns(lines: CsvLine[]): { stop: string; note: string } {
+  if (lines.length > MAX_LINES) {
+    return { stop: `${lines.length}行あるので、取り込んでいません。1回に読めるのは、見出しを入れて${MAX_LINES}行までです。CSV を分けて、もう一度選んでください。`, note: '' };
+  }
   const { header, firstStep } = findHeader(lines);
   const notes: string[] = [];
   if (header < 0) {
@@ -178,7 +184,7 @@ export function checkColumns(lines: CsvLine[]): { stop: string; note: string } {
     const step = firstStep === 0 ? stepBelowUnreadHeader(lines) : firstStep;
     if (step > 0) {
       return {
-        stop: `見出しの行が読めないので、取り込んでいません。${lines[step].line}行目からの列が、左から ${COLUMN_ORDER} の順か確かめてください（違う時は、列ごと並べ直します）。予定時間は、分で読みます（3時間なら180）。そのうえで、${lines[step].line}行目の上をこの名の見出し1行だけにして、もう一度選んでください。`,
+        stop: `見出しの行が読めないので、取り込んでいません。${lines[step].line}行目からの列が、左から ${COLUMN_ORDER} の順か確かめてください（違う時は、列ごと並べ直します）。予定時間が分でない時は、値を分に直します（3時間なら180）。そのうえで、${lines[step].line}行目の上をこの名の見出し1行だけにして、もう一度選んでください。`,
         note: '',
       };
     }
@@ -253,7 +259,10 @@ function readCount(name: string, text: string, max: number, unit: string, how: s
 }
 
 const lineList = (rows: ImportRow[]) => `${rows.slice(0, 3).map((r) => `${r.lineNum}行目`).join('・')}${rows.length > 3 ? 'など' : ''}`;
-const dateList = (dates: string[]) => `${dates.slice(0, 3).join('・').replaceAll('-', '/')}${dates.length > 3 ? 'など' : ''}`;
+const dateList = (all: string[]) => {
+  const dates = [...new Set(all)];
+  return `${dates.slice(0, 3).join('・').replaceAll('-', '/')}${dates.length > 3 ? 'など' : ''}`;
+};
 
 // 取り込んだ後に出す、誤りで入れなかった行の知らせ。無ければ空
 export function failedText(rows: ImportRow[]): string {

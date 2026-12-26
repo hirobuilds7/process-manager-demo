@@ -6,7 +6,7 @@ import Message from '@/components/Message';
 import NotFoundOrLoading from '@/components/NotFoundOrLoading';
 import Link from 'next/link';
 import { ignoreNextPress } from '@/lib/press';
-import { removeProcess, undoComplete, useStore, updateProcessStatus } from '@/lib/store';
+import { removeProcess, undoProgress, useStore, updateProcessStatus } from '@/lib/store';
 import { WORKERS, MACHINES, CURRENT_DATE, TOMORROW } from '@/lib/sample-data';
 import type { ProcessStatus } from '@/lib/types';
 import { ChevronLeft, PlayCircle, CheckCircle, AlertTriangle, Clock, User, Cpu, Trash2, Undo2 } from 'lucide-react';
@@ -24,6 +24,9 @@ const STATUS_STYLES: Record<ProcessStatus, string> = {
   completed: 'bg-green-50 text-green-700 border-green-200',
   delayed: 'bg-red-50 text-red-700 border-red-200',
 };
+
+// その状態にしたボタンの名
+const PRESSED_LABEL: Record<ProcessStatus, string> = { pending: '', in_progress: '開始', completed: '完了', delayed: '遅延報告' };
 
 export default function ProcessDetail({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -45,13 +48,14 @@ export default function ProcessDetail({ params }: { params: Promise<{ id: string
 
   const process = processes.find((p) => p.id === id);
 
-  // 進捗のボタンは、押すと押せなくなるか消えるので、キーボードの位置を「完了」か「完了を取り消す」へ移す
+  // 進捗のボタンは、押すと押せなくなるか消えるので、キーボードで押した時は、位置を「完了」か「完了を取り消す」へ移す
+  // （マウスの時は移さない。頁を送るつもりの Space で、「完了」を押してしまうため）
   const completeButton = useRef<HTMLButtonElement>(null);
   const undoButton = useRef<HTMLButtonElement>(null);
   const [moveFocus, setMoveFocus] = useState(0);
   useEffect(() => {
     if (moveFocus === 0) return;
-    const move = () => (undoButton.current ?? completeButton.current)?.focus();
+    const move = () => (completeButton.current?.disabled ? undoButton : completeButton).current?.focus();
     move();
     // 2度押しの2回目が、押せなくなった「完了」に当たると位置が消えるので、消えていたら置き直す
     const timer = setTimeout(() => document.activeElement === document.body && move(), 500);
@@ -97,23 +101,24 @@ export default function ProcessDetail({ params }: { params: Promise<{ id: string
       : process.scheduledDate.slice(5).replace('-', '/');
 
   const notSaved = { message: '保存できず、変わっていません', variant: 'red' } as const;
-  const update = (status: ProcessStatus, message: string, variant: 'blue' | 'green' | 'red') => {
+  const byKeyboard = (e: React.MouseEvent) => e.detail === 0;
+  const update = (e: React.MouseEvent, status: ProcessStatus, message: string, variant: 'blue' | 'green' | 'red') => {
     if (!updateProcessStatus(id, status)) return setToast(notSaved);
     setToast({ message, variant });
     ignoreNextPress('keyboard'); // 2度押しの2回目が、位置を移した先のボタンに当たらないように
-    setMoveFocus((n) => n + 1);
+    if (byKeyboard(e)) setMoveFocus((n) => n + 1);
   };
-  const handleStart = () => update('in_progress', '工程を開始しました', 'blue');
-  const handleComplete = () => update('completed', '工程を完了しました', 'green');
-  const handleUndo = () => {
-    const status = undoComplete(id);
+  const handleStart = (e: React.MouseEvent) => update(e, 'in_progress', '工程を開始しました', 'blue');
+  const handleComplete = (e: React.MouseEvent) => update(e, 'completed', '工程を完了しました', 'green');
+  const handleUndo = (e: React.MouseEvent) => {
+    const status = undoProgress(id);
     if (!status) return setToast(notSaved);
-    const message = `完了を取り消し、「${STATUS_LABEL[status]}」に戻しました`;
+    const message = `${PRESSED_LABEL[process.status]}を取り消し、「${STATUS_LABEL[status]}」に戻しました`;
     setToast({ message: process.actualMinutes === null ? message : `${message}。実績時間は、次に完了した時に数え直します`, variant: 'gray' });
-    ignoreNextPress(); // 消えた行の下から上がってくる「この工程を消す」にも当たらないように
-    setMoveFocus((n) => n + 1);
+    ignoreNextPress(); // 2度押しの2回目が、もう1つ前の取り消しや、上がってくる「この工程を消す」に当たらないように
+    if (byKeyboard(e)) setMoveFocus((n) => n + 1);
   };
-  const handleDelay = () => update('delayed', '遅延として報告しました', 'red');
+  const handleDelay = (e: React.MouseEvent) => update(e, 'delayed', '遅延として報告しました', 'red');
   const handleRemove = () => {
     if (removeProcess(id)) setRemoved({ name: process.name, jobId: process.jobId });
     else setToast({ message: '保存できず、消していません', variant: 'red' });
@@ -130,7 +135,7 @@ export default function ProcessDetail({ params }: { params: Promise<{ id: string
       </Link>
 
       <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm mb-4">
-        <div className="flex items-start justify-between gap-4 mb-1">
+        <div className="flex flex-col sm:flex-row items-start justify-between gap-2 sm:gap-4 mb-2 sm:mb-1">
           <div className="min-w-0">
             <p className="text-xs text-slate-500 mb-1 wrap-anywhere">{client?.name}</p>
             <h1 className="text-2xl font-semibold tracking-tight wrap-anywhere">
@@ -139,7 +144,7 @@ export default function ProcessDetail({ params }: { params: Promise<{ id: string
               </Link>
             </h1>
           </div>
-          <div className="flex flex-col sm:flex-row items-end sm:items-center gap-1.5 shrink-0">
+          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
             <LateBadge process={process} />
             <div
               className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-medium ${STATUS_STYLES[process.status]}`}
@@ -190,7 +195,7 @@ export default function ProcessDetail({ params }: { params: Promise<{ id: string
               label="遅延報告"
             />
           </div>
-          {process.status === 'completed' && (
+          {process.status !== 'pending' && (
             <div className="mt-3">
               <button
                 ref={undoButton}
@@ -199,7 +204,7 @@ export default function ProcessDetail({ params }: { params: Promise<{ id: string
                 className="text-sm text-slate-700 border border-slate-300 hover:border-slate-400 hover:text-slate-900 rounded-md px-3 py-2.5 sm:py-1.5 inline-flex items-center gap-1.5 transition-colors"
               >
                 <Undo2 className="w-4 h-4" />
-                <span>完了を取り消す</span>
+                <span>{PRESSED_LABEL[process.status]}を取り消す</span>
               </button>
             </div>
           )}
@@ -424,7 +429,7 @@ function ActionButton({
   label,
 }: {
   ref?: React.Ref<HTMLButtonElement>;
-  onClick: () => void;
+  onClick: (e: React.MouseEvent) => void;
   disabled: boolean;
   variant: 'blue' | 'green' | 'red';
   icon: React.ReactNode;

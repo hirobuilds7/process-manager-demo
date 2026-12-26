@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CLIENTS, CURRENT_DATE, JOBS, PROCESSES } from './sample-data';
-import { addEntries, getState, removeProcess, resetAll, undoComplete, updateProcessStatus } from './store';
+import { addEntries, getState, removeProcess, resetAll, undoProgress, updateProcessStatus } from './store';
+import { alerts, countByStatus } from './summary';
 
 const memory = new Map<string, string>();
 let limit = Infinity; // 保存できる字の数
@@ -60,29 +61,72 @@ describe('工程の状態', () => {
   });
 });
 
-describe('完了の取り消し', () => {
+describe('進捗のボタンの取り消し', () => {
   it.each(['pending', 'in_progress', 'delayed'] as const)('完了を押す前の状態に戻る（%s）', (status) => {
     if (status !== 'pending') updateProcessStatus('p3', status);
     const before = find('p3');
     updateProcessStatus('p3', 'completed');
-    expect(undoComplete('p3')).toBe(status);
+    expect(undoProgress('p3')).toBe(status);
     expect(find('p3')).toEqual(before);
   });
-  it('見本で最初から完了している工程は、開始の記録があるので「進行中」に戻る', () => {
-    expect(undoComplete('p1')).toBe('in_progress');
-    expect(find('p1')).toMatchObject({ status: 'in_progress', completedAt: null, actualMinutes: null });
+  it.each(['pending', 'in_progress'] as const)('遅延報告を取り消すと、押す前の状態に戻る（%s）', (status) => {
+    if (status !== 'pending') updateProcessStatus('p3', status);
+    const before = find('p3');
+    updateProcessStatus('p3', 'delayed');
+    expect(undoProgress('p3')).toBe(status);
+    expect(find('p3')).toEqual(before);
   });
-  it('完了していない工程と、無い番号は変えない', () => {
-    expect(undoComplete('p3')).toBeNull();
-    expect(undoComplete('nope')).toBeNull();
+  it('遅延報告を取り消すと、一覧の札と集計とダッシュボードの遅延の行も、押す前に戻る', () => {
+    const seen = () => {
+      const { processes } = getState();
+      return { count: countByStatus(processes), late: alerts(processes, CURRENT_DATE) };
+    };
+    const before = seen();
+    updateProcessStatus('p3', 'delayed');
+    expect(seen().count.delayed).toBe(before.count.delayed + 1);
+    expect(seen().late.length).toBe(before.late.length + 1);
+    undoProgress('p3');
+    expect(seen()).toEqual(before);
+  });
+  it('開始を取り消すと、開始の記録も消える（次の完了で、掛かった分を数えない）', () => {
+    updateProcessStatus('p3', 'in_progress');
+    expect(undoProgress('p3')).toBe('pending');
+    expect(find('p3')).toEqual(PROCESSES.find((p) => p.id === 'p3'));
+    updateProcessStatus('p3', 'completed');
+    expect(find('p3').actualMinutes).toBeNull();
+  });
+  it('続けて押した分は、新しい方から1つずつ戻る', () => {
+    for (const status of ['in_progress', 'delayed', 'completed'] as const) updateProcessStatus('p3', status);
+    expect([1, 2, 3, 4].map(() => undoProgress('p3'))).toEqual(['delayed', 'in_progress', 'pending', null]);
     expect(getState().processes).toEqual(PROCESSES);
   });
-  it('控えに知らない状態が書いてあっても、開始の記録から決める', () => {
+  it('遅延の後の「開始」を取り消しても、遅延の記録は消えない', () => {
     updateProcessStatus('p3', 'delayed');
-    updateProcessStatus('p3', 'completed');
-    const saved = getState().processes.map((p) => (p.id === 'p3' ? { ...p, statusBefore: 'x' } : p));
+    updateProcessStatus('p3', 'in_progress');
+    expect(undoProgress('p3')).toBe('delayed');
+    expect(find('p3')).toMatchObject({ status: 'delayed', startedAt: null });
+  });
+  it('見本で最初から始まっている工程は、開始の記録から戻す先を決める', () => {
+    expect(undoProgress('p1')).toBe('in_progress');
+    expect(find('p1')).toMatchObject({ status: 'in_progress', completedAt: null, actualMinutes: null });
+    expect(undoProgress('p1')).toBe('pending');
+    expect(find('p1').startedAt).toBeNull();
+    const late = PROCESSES.find((p) => p.status === 'delayed')!;
+    expect(undoProgress(late.id)).toBe(late.startedAt ? 'in_progress' : 'pending');
+  });
+  it('予定の工程と、無い番号は変えない。同じ状態をもう一度押しても、戻す先は変わらない', () => {
+    expect(undoProgress('p3')).toBeNull();
+    expect(undoProgress('nope')).toBeNull();
+    expect(getState().processes).toEqual(PROCESSES);
+    updateProcessStatus('p3', 'delayed');
+    updateProcessStatus('p3', 'delayed');
+    expect(undoProgress('p3')).toBe('pending');
+  });
+  it.each([['知らない状態', [{ status: 'x' }]], ['並びでない', 'x'], ['空の中身', [null]]])('控えの戻す先が壊れていても、開始の記録から決める（%s）', (_, before) => {
+    updateProcessStatus('p3', 'delayed');
+    const saved = getState().processes.map((p) => (p.id === 'p3' ? { ...p, before } : p));
     memory.set('process-manager-demo-state', JSON.stringify(saved));
-    expect(undoComplete('p3')).toBe('pending');
+    expect(undoProgress('p3')).toBe('pending');
   });
 });
 

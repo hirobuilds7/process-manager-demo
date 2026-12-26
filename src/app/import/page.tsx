@@ -73,6 +73,7 @@ export default function ImportPage() {
   const skippedRows = rows.filter((r) => r.skip !== null);
   const notedRows = rows.filter((r) => r.notes.length > 0);
   const againRows = rows.filter((r) => r.again !== null);
+  const lateRows = validRows.filter((r) => r.scheduledDate > r.dueDate);
   const newClients = new Set(validRows.filter((r) => r.newClient).map((r) => r.clientName)).size;
 
   const counts = [
@@ -80,6 +81,7 @@ export default function ImportPage() {
     skippedRows.length > 0 && `飛ばす ${skippedRows.length}`,
     againRows.length > 0 && `有効のうち同じ工程あり ${againRows.length}`,
     notedRows.length > 0 && `使わない値あり ${notedRows.length}`,
+    lateRows.length > 0 && `予定日が納期より後 ${lateRows.length}`,
     `エラー ${invalidRows.length}`,
   ].filter((text) => text !== false);
 
@@ -87,7 +89,7 @@ export default function ImportPage() {
     if (validRows.length === 0) return;
     const plan = planImport(rows, getState(), Date.now());
     if (!addEntries(plan)) {
-      setNotice(`1件も取り込んでいません。${SAVE_FAILED}それでも入らない時は、CSV を2つ以上に分けてください。`);
+      setNotice(`1件も取り込んでいません。${SAVE_FAILED}それでも入らない時は、行を減らして試してください（この見本に保存できる量には限りがあります）。`);
       return;
     }
     ignoreNextPress();

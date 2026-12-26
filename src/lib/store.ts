@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { CLIENTS, CURRENT_DATE, JOBS, PROCESSES } from './sample-data';
-import type { Process, ProcessStatus, Job, Client } from './types';
+import type { Process, ProcessProgress, ProcessStatus, Job, Client } from './types';
 
 const STORAGE_KEY = 'process-manager-demo-state';
 const DAY_KEY = 'process-manager-demo-day';
@@ -126,41 +126,48 @@ function saveAll(changes: [key: string, items: unknown[]][]): boolean {
   return true;
 }
 
+const progressOf = ({ status, startedAt, completedAt, actualMinutes }: Process): ProcessProgress => ({ status, startedAt, completedAt, actualMinutes });
+const STATUSES = ['pending', 'in_progress', 'completed', 'delayed'];
+const isProgress = (item: unknown): item is ProcessProgress => has(item, ['status']) && STATUSES.includes((item as ProcessProgress).status);
+
 // 保存できなかった時は false（中身は前のまま）
 export function updateProcessStatus(id: string, status: ProcessStatus): boolean {
   const now = new Date().toISOString();
   const updated = loadProcesses().map((p) => {
-    if (p.id !== id) return p;
+    if (p.id !== id || p.status === status) return p;
+    const next = { ...p, status, before: [...(Array.isArray(p.before) ? p.before : []), progressOf(p)] };
     if (status === 'in_progress' && !p.startedAt) {
-      return { ...p, status, startedAt: now };
+      return { ...next, startedAt: now };
     }
     if (status === 'completed') {
       // 開始を押していない工程は、掛かった時間が分からないので実績は空のまま
       const measured = p.startedAt
         ? Math.max(1, Math.round((Date.now() - new Date(p.startedAt).getTime()) / 60000))
         : null;
-      return { ...p, status, statusBefore: p.status, completedAt: now, actualMinutes: p.actualMinutes ?? measured };
+      return { ...next, completedAt: now, actualMinutes: p.actualMinutes ?? measured };
     }
-    return { ...p, status };
+    return next;
   });
   return saveAll([[STORAGE_KEY, updated]]);
 }
 
-// 「完了」の押しまちがいを、押す前の状態に戻す（実績は、次に完了した時に数え直す）。
-// 見本で最初から完了している工程は、押す前が分からないので、開始の記録があれば「進行中」、無ければ「予定」。
-// 戻した先の状態を返す。保存できなかった時は null（中身は前のまま）
-export function undoComplete(id: string): ProcessStatus | null {
+// 「開始」「完了」「遅延報告」の押しまちがいを、押す前の姿に戻す（実績は、次に完了した時に数え直す）。
+// 見本で最初からその状態の工程は、押す前が分からないので、
+// 「進行中」は「予定」へ。「完了」と「遅延」は、開始の記録があれば「進行中」、無ければ「予定」へ戻す。
+// 戻した先の状態を返す。戻す物が無い時と、保存できなかった時は null（中身は前のまま）
+export function undoProgress(id: string): ProcessStatus | null {
   let status: ProcessStatus | null = null;
   const updated = loadProcesses().map((p) => {
-    if (p.id !== id || p.status !== 'completed') return p;
-    const { statusBefore, ...rest } = p;
-    status =
-      statusBefore === 'pending' || statusBefore === 'in_progress' || statusBefore === 'delayed'
-        ? statusBefore
-        : p.startedAt
-        ? 'in_progress'
-        : 'pending';
-    return { ...rest, status, completedAt: null, actualMinutes: null };
+    if (p.id !== id || p.status === 'pending') return p;
+    const { before, ...rest } = p;
+    const steps = Array.isArray(before) ? before : [];
+    const last = steps.at(-1);
+    const started = p.status !== 'in_progress' && p.startedAt !== null;
+    const back: ProcessProgress = isProgress(last)
+      ? progressOf(last as Process)
+      : { status: started ? 'in_progress' : 'pending', startedAt: started ? p.startedAt : null, completedAt: null, actualMinutes: null };
+    status = back.status;
+    return { ...rest, ...back, ...(steps.length > 1 && { before: steps.slice(0, -1) }) };
   });
   return saveAll([[STORAGE_KEY, updated]]) ? status : null;
 }

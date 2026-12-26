@@ -27,6 +27,9 @@ export type Job = {
   status: 'pending' | 'in_progress' | 'completed';
 };
 
+// 進捗のボタンで変わる所
+export type ProcessProgress = Pick<Process, 'status' | 'startedAt' | 'completedAt' | 'actualMinutes'>;
+
 export type Process = {
   id: string;
   jobId: string;
@@ -39,6 +42,6 @@ export type Process = {
   status: ProcessStatus;
   startedAt: string | null;
   completedAt: string | null;
-  statusBefore?: ProcessStatus; // 完了を押す前の状態（取り消した時に戻す先）
+  before?: ProcessProgress[]; // 進捗のボタンを押す前の姿（古い順。取り消すと、最後の1つに戻る）
   scheduledDate: string;
 };

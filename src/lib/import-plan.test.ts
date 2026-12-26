@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { decodeCsv, parseCsv } from './csv';
 import { EXCEL_SJIS } from './excel-sjis.fixture';
-import { checkColumns, checkRows, failedText, isReady, planImport, type Registered } from './import-plan';
+import { checkColumns, checkRows, failedText, isReady, MAX_LINES, planImport, type Registered } from './import-plan';
 import { CLIENTS, JOBS, PROCESSES } from './sample-data';
 
 const HEAD = '案件名,客先,数量,納期,工程名,順,機械,作業者,予定時間,予定日';
@@ -248,7 +248,7 @@ describe('列の順の確かめ', () => {
   it('数字で始まる見出しが在っても見出しと読み、逆なら止める', () => {
     const head = HEAD.replace('数量', '1日の数量');
     expect(columns(`${swap(head, 3, 9)}\n${swap(A1, 3, 9)}`).stop).toContain('4列目は「納期」');
-    expect(columns(`${head}\n${A1}`)).toEqual({ stop: '', note: '見出しの「1日の数量」は「数量」の列として読みます。下のプレビューで確かめて、違う時は、列を並べ直して、もう一度選んでください。「1日の数量」の値は、1個ずつの数として読みます（3なら3個）。千個や箱で入れている時は、値を個数に直して、もう一度選んでください。' });
+    expect(columns(`${head}\n${A1}`)).toEqual({ stop: '', note: '見出しの「1日の数量」は「数量」の列として読みます。下のプレビューで確かめて、違う時は、列を並べ直して、もう一度選んでください。「1日の数量」の値は、1個ずつの数として読みます（3なら3個）。千個や箱で入れている時は、値を個数に直し、見出しを「数量」にして、もう一度選んでください。' });
     expect(check(`${head}\n${A1}`)).toHaveLength(1);
   });
   it('誤りの行に列の名が1つ在るだけでは、途中の行を見出しと読まない', () => {
@@ -267,7 +267,7 @@ describe('列の順の確かめ', () => {
     expect(stop).toBe('');
     expect(note).toContain(text);
   });
-  it.each(['予定時間（時間）', '予定時間(h)', '工数（人日）', '工数[H]', '工数h', '作業時間/時間', '所要時間（単位：時間）', '予定時間（ｈｏｕｒ）', '時間（h:mm）', '予定時間（秒）', '1日の時間（h）', '工数（人工）', '予定時間（人・日）', '予定時間（Hr.）', '予定時間（時間・小数）', '予定時間（時間）（小数可）', '予定時間 時間', '(時間)予定時間', '予定時間（0.5時間単位）', '予定時間（日）', '所要日数', '人工', '加工(h)'])(
+  it.each(['予定時間（時間）', '予定時間(h)', '工数（人日）', '工数[H]', '工数h', '作業時間/時間', '所要時間（単位：時間）', '予定時間（ｈｏｕｒ）', '時間（h:mm）', '予定時間（秒）', '1日の時間（h）', '工数（人工）', '予定時間（人・日）', '予定時間（Hr.）', '予定時間（時間・小数）', '予定時間（時間）（小数可）', '予定時間 時間', '(時間)予定時間', '予定時間（0.5時間単位）', '予定時間（日）', '所要日数', '人工', '加工(h)', '工数（人時）', '工数(MH)', '工数MH', '予定時間(×10分)'])(
     '見出しの単位が分でない時は、値を分として入れずに止める（%s）',
     (name) => {
       const { stop } = columns(`${HEAD.replace('予定時間', name)}\n${A1}`);
@@ -278,7 +278,7 @@ describe('列の順の確かめ', () => {
     expect(columns(`${HEAD.replace('予定時間', name)}\n${A1}`)).toEqual({ stop: '', note: '' });
   });
   it.each(['工数', '時間', '作業時間', '予定時間（目安）', '予定時間（15分単位）', '作業時間（標準時間）'])('単位が分か分からない見出しは、分として読む事を知らせる（%s）', (name) => {
-    expect(columns(`${HEAD.replace('予定時間', name)}\n${A1}`)).toEqual({ stop: '', note: `「${name}」の値は、分として読みます（3なら3分）。時間や人日で入れている時は、値を分に直して（3時間なら180）、もう一度選んでください。` });
+    expect(columns(`${HEAD.replace('予定時間', name)}\n${A1}`)).toEqual({ stop: '', note: `「${name}」の値は、分として読みます（3なら3分）。時間や人日で入れている時は、値を分に直し（3時間なら180）、見出しを「予定時間（分）」にして、もう一度選んでください。` });
   });
   it('数量の見出しが「千個」「ダース」の時も止める。「個」や「本」は通す', () => {
     for (const name of ['数量（千個）', '数量（ダース）', '数量（ｋ個）', '数量（×100）', '数量（100個）']) {
@@ -289,6 +289,15 @@ describe('列の順の確かめ', () => {
   it.each(['数量（箱）', '数量（ケース）', '数量（kg）'])('1個ずつか分からない数量の見出しは、どう読むかを知らせる（%s）', (name) => {
     const { stop, note } = columns(`${HEAD.replace('数量', name)}\n${A1}`);
     expect([stop, note]).toEqual(['', expect.stringContaining(`「${name}」の値は、1個ずつの数として読みます`)]);
+  });
+  it('行が多すぎる CSV は、読む前に止めて、分けるように知らせる', () => {
+    const many = (n: number) => columns([HEAD, ...Array(n - 1).fill(A1)].join('\n')).stop;
+    expect(many(MAX_LINES)).toBe('');
+    expect(many(MAX_LINES + 1)).toBe('2001行あるので、取り込んでいません。1回に読めるのは、見出しを入れて2000行までです。CSV を分けて、もう一度選んでください。');
+  });
+  it('同じ工程の予定日を並べる時は、同じ日付を2回書かない', () => {
+    const rows = check([HEAD, A1, A1.replace('旋盤A', '旋盤B'), A1.replace(/[^,]+$/, '2027-01-05')].join('\n'));
+    expect(rows[2].again).toMatch(/^2行目・3行目の同じ工程（予定日 \d{4}\/\d\d\/\d\d）とは別に足します$/);
   });
   it('知らない名の時間の列も、分として読む事を知らせる', () => {
     expect(columns(`${HEAD.replace('予定時間', '予定工数')}\n${A1}`).note).toMatch(/「予定工数」は「予定時間」の列として読みます。.*「予定工数」の値は、分として読みます/);
