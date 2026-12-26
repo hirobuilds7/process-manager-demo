@@ -116,12 +116,12 @@ export function checkColumns(lines: CsvLine[]): { stop: string; note: string } {
     // 上に題や知らない名の見出しが在るのに、列の順を確かめられない
     if (firstStep > 0) {
       return {
-        stop: `見出しの行が読めないので、列の順を確かめられません。${lines[firstStep].line}行目より上を、${COLUMN_ORDER} の見出し1行だけにして、もう一度選んでください。`,
+        stop: `見出しの行が読めないので、取り込んでいません。${lines[firstStep].line}行目からの列が、左から ${COLUMN_ORDER} の順か確かめてください（違う時は、列ごと並べ直します）。そのうえで、${lines[firstStep].line}行目の上をこの名の見出し1行だけにして、もう一度選んでください。`,
         note: '',
       };
     }
     if (firstStep === 0) {
-      notes.push(`見出しの行が無いので、列の順は確かめていません。左から ${COLUMN_ORDER} の順に読みます。納期と予定日が逆になっていないか、下の表で確かめてください。`);
+      notes.push(`見出しの行が無いので、列の順は確かめていません。左から ${COLUMN_ORDER} の順に読みます。納期と予定日が逆になっていないか、下のプレビューで確かめてください。逆の時は、列を並べ直して、もう一度選んでください。`);
     }
   } else {
     if (header > 0) notes.push(`${lines[header].line}行目を見出しと読みます。それより上の行は取り込みません。`);
@@ -130,7 +130,7 @@ export function checkColumns(lines: CsvLine[]): { stop: string; note: string } {
     const at = names.findIndex((c, i) => ![-1, i].includes(columnOf(c)));
     if (at >= 0) {
       return {
-        stop: `列の順が違います。${at + 1}列目は「${COLUMNS[at].name}」の列ですが、見出しが「${names[at]}」になっています。列を左から ${COLUMN_ORDER} の順に並べて、もう一度選んでください。`,
+        stop: `${lines[header].line}行目の見出しを見ると、列の順が違います。${at + 1}列目は「${COLUMNS[at].name}」の列ですが、見出しが「${names[at]}」になっています。列を左から ${COLUMN_ORDER} の順に並べて、もう一度選んでください。`,
         note: '',
       };
     }

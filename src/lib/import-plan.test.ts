@@ -228,7 +228,9 @@ describe('列の順の確かめ', () => {
       ['題と、右上の日付', '工程表,,,,,,,,,2026/12/26'],
       ['題と、まとめの見出し', '12月の工程表,,,,,,,,,\n案件,,,,工程,,機械,作業者,日程,'],
     ])('%s：納期と予定日が逆なら止め、順が合っていれば上の行を飛ばして読む', (_, title) => {
-      expect(columns(`${title}\n${swapped}`).stop).toContain('4列目は「納期」の列ですが、見出しが「予定日」になっています');
+      const { stop } = columns(`${title}\n${swapped}`);
+      expect(stop).toContain(`${title.split('\n').length + 1}行目の見出しを見ると、列の順が違います`);
+      expect(stop).toContain('4列目は「納期」の列ですが、見出しが「予定日」になっています');
       const text = `${title}\n${HEAD}\n${A1}`;
       const line = title.split('\n').length + 1;
       expect(columns(text)).toEqual({ stop: '', note: `${line}行目を見出しと読みます。それより上の行は取り込みません。` });
@@ -236,7 +238,7 @@ describe('列の順の確かめ', () => {
     });
     it('見出しの名が1つも分からない時は、入れずに止める', () => {
       for (const head of ['12月の工程表', '製番,お客,1日の個数,着工,内容,No,号機,氏名,分,引渡し']) {
-        expect(columns(`${head}\n${A1}`).stop).toContain('見出しの行が読めないので、列の順を確かめられません。2行目より上を');
+        expect(columns(`${head}\n${A1}`).stop).toMatch(/^見出しの行が読めないので、取り込んでいません。2行目からの列が、左から 案件名.*列ごと並べ直します.*2行目の上をこの名の見出し1行だけに/);
       }
     });
   });
