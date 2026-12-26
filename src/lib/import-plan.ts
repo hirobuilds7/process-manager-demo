@@ -117,7 +117,7 @@ const UNITS = [
       const rest = text.replace(/(予定|所要|作業|標準|見積り?|段取り?|加工|合計)(時間|工数)数?/g, '');
       return rest === text ? text.replace(/(時間|工数)数?/, '') : rest;
     },
-    other: /時間|人・?[日時]|[×x]\d|人工|人月|日数|秒|^[日週月時]$|(?<![a-z])(h{1,2}|mh|hrs?|hours?|s|secs?|seconds?|d|days?)(?![a-z])/i,
+    other: /時間|([2-9]|\d\d)分|人・?[日時]|[×x]\d|人工|人月|日数|秒|^[日週月時]$|(?<![a-z])(h{1,2}|mh|hrs?|hours?|s|secs?|seconds?|d|days?)(?![a-z])/i,
     own: /(?<!\d)分|(?<![a-z])(min|mins|minutes?)(?![a-z])/i,
     // 時と分を並べた書き方（時:分・時間と分・○時間○分・h min）。分だけの単位ではないので、own があっても止める
     mixed: /[([【〔][^)\]】〕]*(時間?([^はを()\[\]【】〔〕]{0,2}|または)分|h(ours?|rs?)?[^a-z]{0,3}m(in(ute)?s?)?(?![a-z]))|時間?([・,、と~+-]|または)分|時[:/]?分/i,

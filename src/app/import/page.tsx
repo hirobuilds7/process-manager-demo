@@ -213,7 +213,6 @@ export default function ImportPage() {
             <div className="mt-1 pl-7 text-sm">
               <p className="text-orange-800">前の納期の案件</p>
               <JobLinks jobs={imported.older} />
-              <p className="mt-2 text-green-800">今回の案件</p>
             </div>
           )}
           {imported.again > 0 && (
@@ -238,7 +237,8 @@ export default function ImportPage() {
               </div>
             </div>
           )}
-          <div className={`${imported.older.length > 0 ? '' : 'mt-2 '}pl-7 text-sm`}>
+          <div className="mt-2 pl-7 text-sm">
+            {imported.older.length > 0 && <p>今回の案件</p>}
             <JobLinks jobs={imported.touched} />
           </div>
         </div>

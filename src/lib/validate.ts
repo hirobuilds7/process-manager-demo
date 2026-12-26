@@ -53,5 +53,5 @@ export function countError(text: string, max: number, unit: string): string {
 export function toCountText(text: string): string | null {
   const half = text.replace(/[０-９，]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
   const digits = /^[1-9]\d{0,2}(,\d{3})+$/.test(half) ? half.replaceAll(',', '') : half;
-  return isCountText(digits) ? digits : null;
+  return isCountText(digits) ? String(Number(digits)) : null; // 頭の0は外す（下見に、入る値と同じ字を出す）
 }

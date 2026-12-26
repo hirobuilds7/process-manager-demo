@@ -166,6 +166,9 @@ describe('書き方', () => {
     expect(example.match(/<span class="whitespace-nowrap">/g)).toHaveLength(30);
     expect(example).not.toContain('break-all');
   });
+  it('取り込んだ後の「今回の案件」の見出しは、入口のすぐ上に置く', () => {
+    expect(readFileSync('src/app/import/page.tsx', 'utf8')).toMatch(/今回の案件<\/p>\}\s*<JobLinks jobs=\{imported\.touched\}/);
+  });
   it('開け閉めのボタンは、2度押しの2回目を見分けずに切り替えない', () => expect(having(/onClick=\{\(\) => set\w+\(!/)).toEqual([]));
   it('開いて焦点を移す部品は、開いたボタンの2度目の押しを止める', () => {
     expect(having(/(dialog|cancel)\.current\?\.focus\(\);(?!\s*ignoreNextPress\()/)).toEqual([]);
