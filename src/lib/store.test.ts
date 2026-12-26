@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CLIENTS, CURRENT_DATE, JOBS, PROCESSES } from './sample-data';
-import { addEntries, getState, removeProcess, resetAll, updateProcessStatus } from './store';
+import { addEntries, getState, removeProcess, resetAll, undoComplete, updateProcessStatus } from './store';
 
 const memory = new Map<string, string>();
 let limit = Infinity; // 保存できる字の数
@@ -57,6 +57,32 @@ describe('工程の状態', () => {
   it('開始している工程は、掛かった分が入る', () => {
     updateProcessStatus('p2', 'completed'); // 見本では144分前に開始
     expect(find('p2').actualMinutes).toBeGreaterThanOrEqual(144);
+  });
+});
+
+describe('完了の取り消し', () => {
+  it.each(['pending', 'in_progress', 'delayed'] as const)('完了を押す前の状態に戻る（%s）', (status) => {
+    if (status !== 'pending') updateProcessStatus('p3', status);
+    const before = find('p3');
+    updateProcessStatus('p3', 'completed');
+    expect(undoComplete('p3')).toBe(status);
+    expect(find('p3')).toEqual(before);
+  });
+  it('見本で最初から完了している工程は、開始の記録があるので「進行中」に戻る', () => {
+    expect(undoComplete('p1')).toBe('in_progress');
+    expect(find('p1')).toMatchObject({ status: 'in_progress', completedAt: null, actualMinutes: null });
+  });
+  it('完了していない工程と、無い番号は変えない', () => {
+    expect(undoComplete('p3')).toBeNull();
+    expect(undoComplete('nope')).toBeNull();
+    expect(getState().processes).toEqual(PROCESSES);
+  });
+  it('控えに知らない状態が書いてあっても、開始の記録から決める', () => {
+    updateProcessStatus('p3', 'delayed');
+    updateProcessStatus('p3', 'completed');
+    const saved = getState().processes.map((p) => (p.id === 'p3' ? { ...p, statusBefore: 'x' } : p));
+    memory.set('process-manager-demo-state', JSON.stringify(saved));
+    expect(undoComplete('p3')).toBe('pending');
   });
 });
 

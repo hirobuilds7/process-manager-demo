@@ -39,5 +39,6 @@ export type Process = {
   status: ProcessStatus;
   startedAt: string | null;
   completedAt: string | null;
+  statusBefore?: ProcessStatus; // 完了を押す前の状態（取り消した時に戻す先）
   scheduledDate: string;
 };

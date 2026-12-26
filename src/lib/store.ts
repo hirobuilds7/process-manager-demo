@@ -139,11 +139,30 @@ export function updateProcessStatus(id: string, status: ProcessStatus): boolean 
       const measured = p.startedAt
         ? Math.max(1, Math.round((Date.now() - new Date(p.startedAt).getTime()) / 60000))
         : null;
-      return { ...p, status, completedAt: now, actualMinutes: p.actualMinutes ?? measured };
+      return { ...p, status, statusBefore: p.status, completedAt: now, actualMinutes: p.actualMinutes ?? measured };
     }
     return { ...p, status };
   });
   return saveAll([[STORAGE_KEY, updated]]);
+}
+
+// 「完了」の押しまちがいを、押す前の状態に戻す（実績は、次に完了した時に数え直す）。
+// 見本で最初から完了している工程は、押す前が分からないので、開始の記録があれば「進行中」、無ければ「予定」。
+// 戻した先の状態を返す。保存できなかった時は null（中身は前のまま）
+export function undoComplete(id: string): ProcessStatus | null {
+  let status: ProcessStatus | null = null;
+  const updated = loadProcesses().map((p) => {
+    if (p.id !== id || p.status !== 'completed') return p;
+    const { statusBefore, ...rest } = p;
+    status =
+      statusBefore === 'pending' || statusBefore === 'in_progress' || statusBefore === 'delayed'
+        ? statusBefore
+        : p.startedAt
+        ? 'in_progress'
+        : 'pending';
+    return { ...rest, status, completedAt: null, actualMinutes: null };
+  });
+  return saveAll([[STORAGE_KEY, updated]]) ? status : null;
 }
 
 // 保存できなかった時は false（1件も足さない）

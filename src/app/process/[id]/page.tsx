@@ -4,10 +4,11 @@ import ConfirmPanel from '@/components/ConfirmPanel';
 import LateBadge from '@/components/LateBadge';
 import NotFoundOrLoading from '@/components/NotFoundOrLoading';
 import Link from 'next/link';
-import { removeProcess, useStore, updateProcessStatus } from '@/lib/store';
+import { ignoreNextPress } from '@/lib/press';
+import { removeProcess, undoComplete, useStore, updateProcessStatus } from '@/lib/store';
 import { WORKERS, MACHINES, CURRENT_DATE, TOMORROW } from '@/lib/sample-data';
 import type { ProcessStatus } from '@/lib/types';
-import { ChevronLeft, PlayCircle, CheckCircle, AlertTriangle, Clock, User, Cpu, Trash2 } from 'lucide-react';
+import { ChevronLeft, PlayCircle, CheckCircle, AlertTriangle, Clock, User, Cpu, Trash2, Undo2 } from 'lucide-react';
 
 const STATUS_LABEL: Record<ProcessStatus, string> = {
   pending: '予定',
@@ -42,6 +43,14 @@ export default function ProcessDetail({ params }: { params: Promise<{ id: string
   useEffect(() => removedText.current?.focus(), [removed]);
 
   const process = processes.find((p) => p.id === id);
+
+  // 「完了」と「完了を取り消す」は、押すと押せなくなるか消えるので、キーボードの位置をもう片方へ移す
+  const completeButton = useRef<HTMLButtonElement>(null);
+  const undoButton = useRef<HTMLButtonElement>(null);
+  const [moveFocus, setMoveFocus] = useState(0);
+  useEffect(() => {
+    if (moveFocus > 0) (undoButton.current ?? completeButton.current)?.focus();
+  }, [moveFocus]);
 
   if (!process && removed) {
     return (
@@ -81,12 +90,23 @@ export default function ProcessDetail({ params }: { params: Promise<{ id: string
       ? '明日'
       : process.scheduledDate.slice(5).replace('-', '/');
 
-  const update = (status: ProcessStatus, message: string, variant: 'blue' | 'green' | 'red') =>
-    setToast(
-      updateProcessStatus(id, status) ? { message, variant } : { message: '保存できず、変わっていません', variant: 'red' }
-    );
+  const notSaved = { message: '保存できず、変わっていません', variant: 'red' } as const;
+  const update = (status: ProcessStatus, message: string, variant: 'blue' | 'green' | 'red') => {
+    const saved = updateProcessStatus(id, status);
+    setToast(saved ? { message, variant } : notSaved);
+    return saved;
+  };
   const handleStart = () => update('in_progress', '工程を開始しました', 'blue');
-  const handleComplete = () => update('completed', '工程を完了しました', 'green');
+  const handleComplete = () => {
+    if (update('completed', '工程を完了しました', 'green')) setMoveFocus((n) => n + 1);
+  };
+  const handleUndo = () => {
+    const status = undoComplete(id);
+    if (!status) return setToast(notSaved);
+    ignoreNextPress(); // 消えた行の下から上がってくる「この工程を消す」に、2度押しが当たらないように
+    setToast({ message: `完了を取り消し、「${STATUS_LABEL[status]}」に戻しました`, variant: 'blue' });
+    setMoveFocus((n) => n + 1);
+  };
   const handleDelay = () => update('delayed', '遅延として報告しました', 'red');
   const handleRemove = () => {
     if (removeProcess(id)) setRemoved({ name: process.name, jobId: process.jobId });
@@ -149,6 +169,7 @@ export default function ProcessDetail({ params }: { params: Promise<{ id: string
               label="開始"
             />
             <ActionButton
+              ref={completeButton}
               onClick={handleComplete}
               disabled={process.status === 'completed'}
               variant="green"
@@ -157,12 +178,24 @@ export default function ProcessDetail({ params }: { params: Promise<{ id: string
             />
             <ActionButton
               onClick={handleDelay}
-              disabled={process.status === 'completed'}
+              disabled={process.status === 'delayed' || process.status === 'completed'}
               variant="red"
               icon={<AlertTriangle className="w-4 h-4" />}
               label="遅延報告"
             />
           </div>
+          {process.status === 'completed' && (
+            <div className="mt-3">
+              <button
+                ref={undoButton}
+                onClick={handleUndo}
+                className="text-sm text-slate-700 border border-slate-300 hover:border-slate-400 hover:text-slate-900 rounded-md px-3 py-2.5 sm:py-1.5 inline-flex items-center gap-1.5 transition-colors"
+              >
+                <Undo2 className="w-4 h-4" />
+                <span>完了を取り消す</span>
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="border-t border-slate-200 mt-6 pt-4">
@@ -364,12 +397,14 @@ function SideCard({ icon, title, children }: { icon: React.ReactNode; title: str
 }
 
 function ActionButton({
+  ref,
   onClick,
   disabled,
   variant,
   icon,
   label,
 }: {
+  ref?: React.Ref<HTMLButtonElement>;
   onClick: () => void;
   disabled: boolean;
   variant: 'blue' | 'green' | 'red';
@@ -383,6 +418,7 @@ function ActionButton({
   };
   return (
     <button
+      ref={ref}
       onClick={onClick}
       disabled={disabled}
       className={`flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-2.5 rounded-lg text-sm font-medium whitespace-nowrap transition-all shadow-sm hover:shadow disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed disabled:shadow-none ${!disabled ? colors[variant] : ''}`}

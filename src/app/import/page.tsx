@@ -118,9 +118,11 @@ export default function ImportPage() {
           <FileText className="w-4 h-4" />
           <p className="text-sm font-medium">CSVフォーマット</p>
         </div>
-        <p className="text-xs text-slate-600 mb-3 max-w-3xl">
-          見出しの次の行から、1行に1工程ずつ入れます。列は左から {COLUMN_ORDER} の順です（順が違うと取り込めません）。同じ「案件名 + 客先 + 納期」の行は、1つの案件にまとめます。もう登録してある工程は、二重に入れずに飛ばします。登録してある工程の予定日は、ここでは変えられません（予定日を変えた行は、別の工程として足します）。同じ工程を別の機械でも動かす時は、登録済みの行を残したまま、行を足してください。予定時間は分で入れます。
-        </p>
+        <ul className="text-xs text-slate-600 mb-3 max-w-3xl list-disc pl-4 space-y-1 text-pretty">
+          <li>見出しの次の行から、1行に1工程ずつ入れます。列は左から {COLUMN_ORDER} の順です（順が違うと取り込めません）。予定時間は分で入れます。</li>
+          <li>同じ「案件名 + 客先 + 納期」の行は、1つの案件にまとめます。もう登録してある工程は、二重に入れずに飛ばします。</li>
+          <li>登録してある工程の予定日は、ここでは変えられません（予定日を変えた行は、別の工程として足します）。同じ工程を別の機械でも動かす時は、登録済みの行を残したまま、行を足してください。</li>
+        </ul>
         <div className="bg-slate-50 border border-slate-200 rounded-md p-3 text-xs font-mono min-h-[4.5rem] text-slate-700 whitespace-pre overflow-x-auto">
 {mounted ? SAMPLE_CSV.split('\n').slice(0, 3).join('\n') : ''}
         </div>

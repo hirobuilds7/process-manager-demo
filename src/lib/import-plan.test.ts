@@ -235,7 +235,7 @@ describe('列の順の確かめ', () => {
       expect(stop).toContain('4列目は「納期」の列ですが、見出しが「予定日」になっています');
       const text = `${title}\n${HEAD}\n${A1}`;
       const line = title.split('\n').length + 1;
-      const move = title.includes(',12,2026') ? '工程の行が在れば、見出しの下へ移してください。' : '';
+      const move = title.includes(',12,2026') ? '上に工程の行があれば、見出しの下へ移して、もう一度選んでください。' : '';
       expect(columns(text)).toEqual({ stop: '', note: `${line}行目を見出しと読みます。それより上の行は取り込みません。${move}` });
       expect(check(text).map((r) => [r.lineNum, r.errors])).toEqual([[line + 1, []]]);
     });
@@ -248,7 +248,7 @@ describe('列の順の確かめ', () => {
   it('数字で始まる見出しが在っても見出しと読み、逆なら止める', () => {
     const head = HEAD.replace('数量', '1日の数量');
     expect(columns(`${swap(head, 3, 9)}\n${swap(A1, 3, 9)}`).stop).toContain('4列目は「納期」');
-    expect(columns(`${head}\n${A1}`)).toEqual({ stop: '', note: '見出しの「1日の数量」は「数量」の列として読みます。違う時は、列の順を直してください。' });
+    expect(columns(`${head}\n${A1}`)).toEqual({ stop: '', note: '見出しの「1日の数量」は「数量」の列として読みます。下のプレビューで確かめて、違う時は、列を並べ直して、もう一度選んでください。' });
     expect(check(`${head}\n${A1}`)).toHaveLength(1);
   });
   it('誤りの行に列の名が1つ在るだけでは、途中の行を見出しと読まない', () => {
@@ -266,6 +266,30 @@ describe('列の順の確かめ', () => {
     const { stop, note } = columns(`${head}\n${swap(A1, 3, 9)}`);
     expect(stop).toBe('');
     expect(note).toContain(text);
+  });
+  it.each(['予定時間（時間）', '予定時間(h)', '工数（人日）', '工数[H]', '工数h', '作業時間/時間', '所要時間（単位：時間）', '予定時間（ｈｏｕｒ）', '時間（h:mm）', '予定時間（秒）', '1日の時間（h）'])(
+    '見出しの単位が分でない時は、値を分として入れずに止める（%s）',
+    (name) => {
+      const { stop } = columns(`${HEAD.replace('予定時間', name)}\n${A1}`);
+      expect(stop).toContain(`1行目の見出しが「${name}」になっているので、取り込んでいません。予定時間は、分で読みます。`);
+    }
+  );
+  it.each(['予定時間（分）', '予定時間(min)', '作業時間[分]', '予定時間/分', '所要時間（単位：分）', '時間'])('見出しの単位が分なら、黙って通す（%s）', (name) => {
+    expect(columns(`${HEAD.replace('予定時間', name)}\n${A1}`)).toEqual({ stop: '', note: '' });
+  });
+  it.each(['工数', '予定時間（目安）', '予定時間（15分単位）'])('単位が分か分からない見出しは、分として読む事を知らせる（%s）', (name) => {
+    expect(columns(`${HEAD.replace('予定時間', name)}\n${A1}`)).toEqual({ stop: '', note: `「${name}」の値は、分として読みます（3なら3分）。` });
+  });
+  it('数量の見出しが「千個」「ダース」の時も止める。「個」や「本」は通す', () => {
+    for (const name of ['数量（千個）', '数量（ダース）']) {
+      expect(columns(`${HEAD.replace('数量', name)}\n${A1}`).stop).toContain(`見出しが「${name}」になっているので、取り込んでいません。数量は、1個ずつの数で読みます。`);
+    }
+    for (const name of ['数量（個）', '数量（本）']) expect(columns(`${HEAD.replace('数量', name)}\n${A1}`)).toEqual({ stop: '', note: '' });
+  });
+  it('途中にもう一度出てくる見出しも、列の順と単位を確かめる', () => {
+    expect(columns(`${HEAD}\n${A1}\n${swap(HEAD, 3, 9)}\n${swap(A2, 3, 9)}`).stop).toContain('3行目の見出しを見ると、列の順が違います');
+    expect(columns(`${HEAD}\n${A1}\n${HEAD.replace('予定時間', '予定時間（時間）')}\n${A2}`).stop).toContain('3行目の見出しが「予定時間（時間）」');
+    expect(columns(`${HEAD}\n${A1}\n${HEAD}\n${A2}`).stop).toBe('');
   });
   it('知らない名の見出しは、どの列として読むかを出す。両方とも知らない名で逆でも、黙っては通さない', () => {
     const { stop, note } = columns(`${HEAD.replace('納期', '着工').replace('予定日', '引渡し')}\n${A1}`);
